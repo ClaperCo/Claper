@@ -15,14 +15,21 @@
   <% captions_visible? =
     @transcription_config && @transcription_config.enabled &&
       @transcription_config.visibility in ["both", "attendee"] %>
+  <%!-- Without messages there is no feed to share the room with, so the
+  interaction takes all of it. --%>
+  <% room_for_focus? = focus_content? && !@state.chat_enabled %>
+  <% focus_fit = if room_for_focus?, do: "h-full pb-24", else: "max-h-[40dvh]" %>
   <div class="h-[100dvh] overflow-hidden bg-black lg:bg-primary-700">
     <main
       id="attendee-room"
       class={[
         "relative mx-auto grid h-[100dvh] w-full max-w-lg overflow-hidden bg-black font-display shadow-2xl",
-        focus_content? && captions_visible? &&
+        room_for_focus? && captions_visible? && "grid-rows-[auto_minmax(0,1fr)_auto_auto]",
+        room_for_focus? && !captions_visible? && "grid-rows-[auto_minmax(0,1fr)_auto]",
+        !room_for_focus? && focus_content? && captions_visible? &&
           "grid-rows-[auto_auto_auto_minmax(0,1fr)]",
-        focus_content? != captions_visible? && "grid-rows-[auto_auto_minmax(0,1fr)]",
+        !room_for_focus? && focus_content? != captions_visible? &&
+          "grid-rows-[auto_auto_minmax(0,1fr)]",
         !focus_content? && !captions_visible? && "grid-rows-[auto_minmax(0,1fr)]"
       ]}
     >
@@ -144,8 +151,9 @@
         data-interaction-mode={to_string(interaction_mode?)}
         class={[
           "relative z-10 min-h-0 overflow-hidden border-y border-white/10 bg-gray-950 transition-[height] duration-300",
-          interaction_mode? && "h-auto max-h-[40dvh]",
-          !interaction_mode? && "h-[40dvh] min-h-40 max-h-[26rem]"
+          room_for_focus? && "h-full",
+          !room_for_focus? && interaction_mode? && "h-auto max-h-[40dvh]",
+          !room_for_focus? && !interaction_mode? && "h-[40dvh] min-h-40 max-h-[26rem]"
         ]}
       >
         <div
@@ -157,7 +165,7 @@
 
         <%= case @current_interaction do %>
           <% %Claper.Polls.Poll{} -> %>
-            <div class="max-h-[40dvh] overflow-y-auto overscroll-contain p-3">
+            <div class={["overflow-y-auto overscroll-contain p-3", focus_fit]}>
               <.live_component
                 module={ClaperWeb.EventLive.PollComponent}
                 id={"#{@current_interaction.id}-poll"}
@@ -172,7 +180,7 @@
               />
             </div>
           <% %Claper.Forms.Form{} -> %>
-            <div class="max-h-[40dvh] overflow-y-auto overscroll-contain p-3">
+            <div class={["overflow-y-auto overscroll-contain p-3", focus_fit]}>
               <.live_component
                 module={ClaperWeb.EventLive.FormComponent}
                 id={"#{@current_interaction.id}-form"}
@@ -186,7 +194,7 @@
               />
             </div>
           <% %Claper.Quizzes.Quiz{} -> %>
-            <div class="max-h-[40dvh] overflow-y-auto overscroll-contain p-3">
+            <div class={["overflow-y-auto overscroll-contain p-3", focus_fit]}>
               <.live_component
                 module={ClaperWeb.EventLive.QuizComponent}
                 id={"#{@current_interaction.id}-quiz"}
@@ -202,7 +210,7 @@
               />
             </div>
           <% %Claper.WordClouds.WordCloud{} -> %>
-            <div class="max-h-[40dvh] overflow-y-auto overscroll-contain p-3">
+            <div class={["overflow-y-auto overscroll-contain p-3", focus_fit]}>
               <.live_component
                 module={ClaperWeb.EventLive.WordCloudComponent}
                 id={"#{@current_interaction.id}-word-cloud"}
@@ -212,7 +220,7 @@
               />
             </div>
           <% %Claper.Embeds.Embed{attendee_visibility: true} -> %>
-            <div class="max-h-[40dvh] overflow-y-auto overscroll-contain p-3">
+            <div class={["overflow-y-auto overscroll-contain p-3", focus_fit]}>
               <.live_component
                 id={"#{@current_interaction.id}-embed"}
                 module={ClaperWeb.EventLive.EmbedComponent}
@@ -361,6 +369,7 @@
           id="chat-feed"
           class={[
             "h-full space-y-3 overflow-y-auto overscroll-contain px-4 pt-4",
+            !@state.chat_enabled && "hidden",
             @state.message_reaction_enabled && "pb-40",
             !@state.message_reaction_enabled && "pb-24"
           ]}
@@ -542,10 +551,6 @@
               <img src="/images/icons/send.svg" class="h-5 w-5" />
             </button>
           </.form>
-        <% else %>
-          <div class="attendee-composer flex min-h-10 items-center rounded-2xl border border-white/20 px-3 text-sm text-white/60 shadow-2xl">
-            {gettext("Messages deactivated")}
-          </div>
         <% end %>
       </footer>
     </main>
