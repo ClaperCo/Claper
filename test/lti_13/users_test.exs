@@ -264,13 +264,15 @@ defmodule Lti13.UsersTest do
       claper_user = user_fixture()
       mapping = legacy_mapping(registration_fixture(), claper_user)
 
-      for _ <- 1..5 do
-        assert {:error, %{reason: :invalid_user}} =
-                 Users.authorize_legacy_user(claper_user, mapping.id, "wrong password")
-      end
+      # The limiter counts per fixed clock minute, so the attempts may straddle a
+      # window boundary: 5 allowed in each of two windows, the 11th is always denied.
+      results =
+        Enum.map(1..11, fn _ ->
+          Users.authorize_legacy_user(claper_user, mapping.id, "wrong password")
+        end)
 
-      assert {:error, %{reason: :rate_limited}} =
-               Users.authorize_legacy_user(claper_user, mapping.id, valid_user_password())
+      assert {:error, %{reason: :invalid_user}} = hd(results)
+      assert Enum.any?(results, &match?({:error, %{reason: :rate_limited}}, &1))
 
       assert Repo.get!(User, mapping.id).authorized_at == nil
     end

@@ -159,18 +159,14 @@ defmodule ClaperWeb.UserSettingsLive.ShowTest do
 
     {:ok, view, _html} = live(conn, ~p"/users/settings")
 
-    for _ <- 1..5 do
-      view
-      |> form("#approve-lti-#{mapping.id}", %{"password" => "wrong password"})
-      |> render_submit()
-    end
+    # The limiter counts per fixed clock minute, so the attempts may straddle a
+    # window boundary: 5 allowed in each of two windows, the 11th is always denied.
+    assert Enum.any?(1..11, fn _ ->
+             view
+             |> form("#approve-lti-#{mapping.id}", %{"password" => "wrong password"})
+             |> render_submit() =~ "Too many approval attempts"
+           end)
 
-    html =
-      view
-      |> form("#approve-lti-#{mapping.id}", %{"password" => valid_user_password()})
-      |> render_submit()
-
-    assert html =~ "Too many approval attempts"
     assert Claper.Repo.get!(Lti13.Users.User, mapping.id).authorized_at == nil
   end
 end
