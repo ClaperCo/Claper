@@ -19,7 +19,6 @@ defmodule Lti13.Tool.Services.AGS.LineItem do
     end
   end
 
-  def to_resource_id(resource_id) do
-    Integer.to_string(resource_id)
-  end
+  def to_resource_id(resource_id) when is_binary(resource_id), do: resource_id
+  def to_resource_id(resource_id) when is_integer(resource_id), do: Integer.to_string(resource_id)
 end

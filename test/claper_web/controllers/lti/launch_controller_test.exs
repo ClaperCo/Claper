@@ -29,14 +29,14 @@ defmodule ClaperWeb.Lti.LaunchControllerTest do
       })
 
     {:ok, _} =
-      Lti13.Deployments.create_deployment(%{registration_id: registration.id, deployment_id: 1})
+      Lti13.Deployments.create_deployment(%{registration_id: registration.id, deployment_id: "1"})
 
     event = event_fixture()
 
     {:ok, _} =
       Lti13.Resources.create_resource(%{
         title: "Existing resource",
-        resource_id: 1,
+        resource_id: "1",
         registration_id: registration.id,
         event_id: event.id
       })

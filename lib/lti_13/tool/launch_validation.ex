@@ -31,7 +31,8 @@ defmodule Lti13.Tool.LaunchValidation do
          {:ok} <- Lti13.LaunchStates.consume(session_state, jwt_body["nonce"], registration.id),
          {:ok, lti_user} <- validate_user(jwt_body, registration),
          {:ok, is_instructor} <- validate_role(jwt_body),
-         {:ok, resource} <- validate_resource(jwt_body, lti_user, registration, is_instructor),
+         {:ok, resource} <-
+           validate_resource(with_resource_title(jwt_body), lti_user, registration, is_instructor),
          claims <- jwt_body do
       {:ok, %{claims: claims, lti_user: lti_user, resource: resource}}
     end
@@ -215,4 +216,32 @@ defmodule Lti13.Tool.LaunchValidation do
       validator -> validator.validate(jwt_body)
     end
   end
+
+  @custom_claim "https://purl.imsglobal.org/spec/lti/claim/custom"
+
+  # The event title comes from the custom resource_title parameter. Platforms leave an
+  # unsupported substitution variable as literal text (Canvas does so for
+  # $ResourceLink.title on module items), so fall back to the standard resource_link
+  # claim, then the course title.
+  defp with_resource_title(%{@custom_claim => %{} = custom} = jwt_body) do
+    title =
+      substituted(custom["resource_title"]) ||
+        present(
+          get_in(jwt_body, ["https://purl.imsglobal.org/spec/lti/claim/resource_link", "title"])
+        ) ||
+        present(get_in(jwt_body, ["https://purl.imsglobal.org/spec/lti/claim/context", "title"])) ||
+        "Claper"
+
+    Map.put(jwt_body, @custom_claim, Map.put(custom, "resource_title", title))
+  end
+
+  defp with_resource_title(jwt_body), do: jwt_body
+
+  defp substituted("$" <> _variable), do: nil
+  defp substituted(value), do: present(value)
+
+  defp present(value) when is_binary(value),
+    do: if(String.trim(value) == "", do: nil, else: value)
+
+  defp present(_value), do: nil
 end

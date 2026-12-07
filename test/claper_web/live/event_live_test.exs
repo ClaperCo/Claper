@@ -128,7 +128,7 @@ defmodule ClaperWeb.EventLiveTest do
       {:ok, _} =
         Lti13.Resources.create_resource(%{
           title: "Course",
-          resource_id: 1,
+          resource_id: "1",
           registration_id: Lti13.RegistrationsFixtures.registration_fixture().id,
           event_id: presentation_file.event.id
         })
