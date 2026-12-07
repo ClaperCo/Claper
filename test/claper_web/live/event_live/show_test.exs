@@ -687,6 +687,73 @@ defmodule ClaperWeb.EventLive.ShowTest do
     end
   end
 
+  describe "room tabs on a phone" do
+    setup %{user: user} do
+      presentation_file = presentation_file_fixture(%{user: user}, [:event])
+
+      presentation_state_fixture(%{presentation_file: presentation_file, chat_enabled: true})
+
+      %{presentation_file: presentation_file, event: presentation_file.event}
+    end
+
+    test "a live interaction takes the screen and the messages wait behind a tab", %{
+      conn: conn,
+      presentation_file: presentation_file,
+      event: event
+    } do
+      poll_fixture(%{presentation_file_id: presentation_file.id})
+      {:ok, view, html} = live(conn, ~p"/e/#{event.code}")
+      document = Floki.parse_document!(html)
+
+      assert "md:hidden" in classes(document, "#room-tabs")
+      assert "max-md:flex-1" in classes(document, "#focus-slot")
+      assert "max-h-[40dvh]" in classes(document, "#focus-slot")
+      assert "max-md:hidden" in classes(document, "#chat-panel")
+      assert "max-md:hidden" in classes(document, "#room-composer")
+
+      assert Floki.attribute(document, ~s(#room-tabs [phx-value-tab="question"]), "aria-pressed") ==
+               ["true"]
+
+      document =
+        view
+        |> element(~s(#room-tabs [phx-value-tab="messages"]))
+        |> render_click()
+        |> Floki.parse_document!()
+
+      assert "max-md:hidden" in classes(document, "#focus-slot")
+      refute "max-md:hidden" in classes(document, "#chat-panel")
+      refute "max-md:hidden" in classes(document, "#room-composer")
+
+      assert Floki.attribute(document, ~s(#room-tabs [phx-value-tab="messages"]), "aria-pressed") ==
+               ["true"]
+    end
+
+    test "a new interaction brings the attendee back to the question tab", %{
+      conn: conn,
+      presentation_file: presentation_file,
+      event: event
+    } do
+      poll = poll_fixture(%{presentation_file_id: presentation_file.id})
+      {:ok, view, _html} = live(conn, ~p"/e/#{event.code}")
+
+      view |> element(~s(#room-tabs [phx-value-tab="messages"])) |> render_click()
+      send(view.pid, {:current_interaction, poll})
+      assert has_element?(view, ~s(#room-tabs [phx-value-tab="messages"][aria-pressed="true"]))
+
+      poll |> Ecto.Changeset.change(enabled: false) |> Claper.Repo.update!()
+      next_poll = poll_fixture(%{presentation_file_id: presentation_file.id})
+      send(view.pid, {:current_interaction, next_poll})
+
+      assert has_element?(view, ~s(#room-tabs [phx-value-tab="question"][aria-pressed="true"]))
+    end
+
+    test "without a live interaction the room shows no tabs", %{conn: conn, event: event} do
+      {:ok, view, _html} = live(conn, ~p"/e/#{event.code}")
+
+      refute has_element?(view, "#room-tabs")
+    end
+  end
+
   defp count_reactions(count) do
     receive do
       {:react, :heart} -> count_reactions(count + 1)
