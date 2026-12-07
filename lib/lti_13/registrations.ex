@@ -28,12 +28,7 @@ defmodule Lti13.Registrations do
 
     Ecto.Multi.new()
     |> Ecto.Multi.insert(:registration, changeset)
-    |> Ecto.Multi.insert(:deployment, fn %{registration: registration} ->
-      Deployment.changeset(%Deployment{}, %{
-        deployment_id: deployment_id,
-        registration_id: registration.id
-      })
-    end)
+    |> maybe_insert_deployment(deployment_id)
     |> Repo.transaction()
     |> case do
       {:ok, %{registration: registration, deployment: deployment}} ->
@@ -42,6 +37,20 @@ defmodule Lti13.Registrations do
       {:error, _step, changeset, _changes} ->
         {:error, changeset}
     end
+  end
+
+  # Some platforms (Canvas without its LTI Registrations page) do not return a
+  # deployment during registration; it is created later, when the tool is installed.
+  defp maybe_insert_deployment(multi, nil),
+    do: Ecto.Multi.put(multi, :deployment, nil)
+
+  defp maybe_insert_deployment(multi, deployment_id) do
+    Ecto.Multi.insert(multi, :deployment, fn %{registration: registration} ->
+      Deployment.changeset(%Deployment{}, %{
+        deployment_id: deployment_id,
+        registration_id: registration.id
+      })
+    end)
   end
 
   def get_registration_deployment(issuer, client_id, deployment_id) do

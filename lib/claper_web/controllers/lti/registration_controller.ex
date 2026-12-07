@@ -6,17 +6,22 @@ defmodule ClaperWeb.Lti.RegistrationController do
   @tool_configuration_claim "https://purl.imsglobal.org/spec/lti-tool-configuration"
 
   def new(conn, %{"openid_configuration" => conf, "registration_token" => token}) do
+    # The page stays inside the platform's iframe, so it is the only window that can
+    # post org.imsglobal.lti.close back to the LMS once registration has finished in
+    # the separate tab (which is opened with noopener and cannot reach the LMS).
+    nonce = 18 |> :crypto.strong_rand_bytes() |> Base.encode64()
+
     conn
     |> delete_resp_header("x-frame-options")
     |> put_resp_header(
       "content-security-policy",
-      "frame-ancestors *; form-action 'none'; script-src 'none'; base-uri 'none'"
+      "frame-ancestors *; form-action 'none'; script-src 'nonce-#{nonce}'; base-uri 'none'"
     )
     |> put_resp_header("referrer-policy", "no-referrer")
     |> put_resp_header("cache-control", "no-store")
     |> put_root_layout(false)
     |> put_layout(false)
-    |> render("start.html", conf: conf, token: token)
+    |> render("start.html", conf: conf, token: token, csp_nonce: nonce)
   end
 
   def new(conn, _params) do
@@ -87,7 +92,7 @@ defmodule ClaperWeb.Lti.RegistrationController do
   end
 
   defp fetch_platform_configuration(url) do
-    with {:ok, body} <- request(url, []),
+    with {:ok, body} <- request(:get, url, headers: [{"Accept", "application/json"}]),
          {:ok, platform} <- platform_configuration(body),
          :ok <- validate_platform_urls(Map.values(platform)) do
       {:ok, platform}
@@ -116,7 +121,7 @@ defmodule ClaperWeb.Lti.RegistrationController do
 
   defp register_tool(registration_endpoint, token) do
     with {:ok, body} <-
-           request(registration_endpoint,
+           request(:post, registration_endpoint,
              headers: [
                {"Authorization", "Bearer #{token}"},
                {"Content-type", "application/json"},
@@ -125,11 +130,8 @@ defmodule ClaperWeb.Lti.RegistrationController do
              body: body()
            ) do
       case body do
-        %{
-          "client_id" => client_id,
-          @tool_configuration_claim => %{"deployment_id" => deployment_id}
-        } ->
-          {:ok, %{client_id: client_id, deployment_id: deployment_id}}
+        %{"client_id" => client_id} when is_binary(client_id) and client_id != "" ->
+          {:ok, %{client_id: client_id, deployment_id: deployment_id(body)}}
 
         _ ->
           {:error, :invalid_registration_response}
@@ -137,8 +139,20 @@ defmodule ClaperWeb.Lti.RegistrationController do
     end
   end
 
-  defp request(url, options) do
-    case Lti13.HTTP.post(url, options) do
+  # Moodle returns the deployment inside the tool configuration, Canvas at the top
+  # level of the registration response. Canvas only returns one at all when the
+  # account uses its LTI Registrations page; otherwise the deployment is created when
+  # the tool is installed and has to be added by an administrator.
+  defp deployment_id(%{"deployment_id" => id}) when is_binary(id) and id != "", do: id
+
+  defp deployment_id(%{@tool_configuration_claim => %{"deployment_id" => id}})
+       when is_binary(id) and id != "",
+       do: id
+
+  defp deployment_id(_body), do: nil
+
+  defp request(method, url, options) do
+    case http(method, url, options) do
       {:ok, %Req.Response{status: status, body: body}} when status in 200..299 ->
         {:ok, body}
 
@@ -149,6 +163,9 @@ defmodule ClaperWeb.Lti.RegistrationController do
         {:error, :platform_request_failed}
     end
   end
+
+  defp http(:get, url, options), do: Lti13.HTTP.get(url, options)
+  defp http(:post, url, options), do: Lti13.HTTP.post(url, options)
 
   defp validate_platform_urls(urls) do
     Enum.reduce_while(urls, :ok, fn url, :ok ->
@@ -183,7 +200,7 @@ defmodule ClaperWeb.Lti.RegistrationController do
     Jason.encode_to_iodata!(%{
       "application_type" => "web",
       "response_types" => ["id_token"],
-      "grant_types" => ["implict", "client_credentials"],
+      "grant_types" => ["implicit", "client_credentials"],
       "initiate_login_uri" => "#{url}/lti/login",
       "redirect_uris" => [
         "#{url}/lti/launch"
@@ -204,7 +221,22 @@ defmodule ClaperWeb.Lti.RegistrationController do
           "resource_title" => "$ResourceLink.title",
           "resource_id" => "$ResourceLink.id"
         },
-        "claims" => ["iss", "sub", "name", "email"]
+        "claims" => ["iss", "sub", "name", "email"],
+        # Required by Canvas (its registration schema rejects a configuration without
+        # it) and used by every platform to decide where the tool can be placed. Claper
+        # has no deep linking: each placed link launches target_link_uri directly and
+        # gets its own event. Canvas-specific keys are ignored by other platforms.
+        "messages" => [
+          %{
+            "type" => "LtiResourceLinkRequest",
+            "target_link_uri" => "#{url}/lti/launch",
+            "label" => "Claper",
+            "icon_uri" => "#{url}/images/logo.svg",
+            "placements" => ["link_selection", "assignment_selection"],
+            "https://canvas.instructure.com/lti/display_type" => "new_window"
+          }
+        ],
+        "https://canvas.instructure.com/lti/privacy_level" => "public"
       }
     })
   end

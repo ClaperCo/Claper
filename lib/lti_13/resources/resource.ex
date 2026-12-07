@@ -5,7 +5,7 @@ defmodule Lti13.Resources.Resource do
   @type t :: %__MODULE__{
           id: integer(),
           title: String.t() | nil,
-          resource_id: integer() | nil,
+          resource_id: String.t() | nil,
           event_id: integer(),
           registration_id: integer(),
           line_items_url: String.t() | nil,
@@ -15,7 +15,7 @@ defmodule Lti13.Resources.Resource do
 
   schema "lti_13_resources" do
     field :title, :string
-    field :resource_id, :integer
+    field :resource_id, :string
     field :line_items_url, :string
 
     belongs_to :event, Claper.Events.Event

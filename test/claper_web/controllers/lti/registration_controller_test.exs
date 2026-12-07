@@ -26,20 +26,31 @@ defmodule ClaperWeb.Lti.RegistrationControllerTest do
     }
   end
 
-  defp stub_platform(deployment_id) do
+  @tool_configuration "https://purl.imsglobal.org/spec/lti-tool-configuration"
+
+  # Moodle returns the deployment inside the tool configuration.
+  defp stub_platform(deployment_id) when is_binary(deployment_id) do
+    stub_platform_response(%{
+      "client_id" => "client-123",
+      @tool_configuration => %{"deployment_id" => deployment_id}
+    })
+  end
+
+  defp stub_platform_response(response) do
+    test_pid = self()
+
     Req.Test.stub(@stub, fn
       %{request_path: "/openid-configuration"} = conn ->
+        # OpenID Connect Discovery is a GET; Canvas answers 404 to a POST.
+        assert conn.method == "GET"
         Req.Test.json(conn, platform_configuration())
 
       %{request_path: "/register"} = conn ->
+        assert conn.method == "POST"
         assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer reg-token"]
-
-        Req.Test.json(conn, %{
-          "client_id" => "client-123",
-          "https://purl.imsglobal.org/spec/lti-tool-configuration" => %{
-            "deployment_id" => deployment_id
-          }
-        })
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        send(test_pid, {:registration_request, Jason.decode!(body)})
+        Req.Test.json(conn, response)
     end)
   end
 
@@ -56,6 +67,22 @@ defmodule ClaperWeb.Lti.RegistrationControllerTest do
     [destination] = Floki.attribute(link, "href")
     assert URI.parse(destination).path == "/lti/register/continue"
     assert URI.decode_query(URI.parse(destination).query) == @params
+  end
+
+  test "the iframe page can tell the platform that registration is finished", %{conn: conn} do
+    conn = get(conn, ~p"/lti/register", @params)
+    document = conn |> html_response(200) |> Floki.parse_document!()
+
+    assert [_button] = Floki.find(document, "#lti-registration-done")
+    assert [script] = Floki.find(document, "script")
+    assert Floki.text(script, js: true) =~ "org.imsglobal.lti.close"
+
+    # Only this page's own script may run, via a per-request nonce.
+    [nonce] = Floki.attribute(script, "nonce")
+    [csp] = get_resp_header(conn, "content-security-policy")
+    assert csp =~ "script-src 'nonce-#{nonce}'"
+    assert csp =~ "frame-ancestors *"
+    refute csp =~ "unsafe-inline"
   end
 
   test "anonymous continuation preserves registration through local login", %{conn: conn} do
@@ -112,7 +139,7 @@ defmodule ClaperWeb.Lti.RegistrationControllerTest do
       assert registration.user_id == user.id
       assert registration.tool_jwk_id == jwk.id
 
-      assert Repo.get_by!(Deployment, deployment_id: 1).registration_id == registration.id
+      assert Repo.get_by!(Deployment, deployment_id: "1").registration_id == registration.id
     end
 
     test "registrations by non-administrators stay pending", %{conn: conn} do
@@ -149,9 +176,55 @@ defmodule ClaperWeb.Lti.RegistrationControllerTest do
       assert registration.approved_by_id == user.id
     end
 
-    test "does not keep a registration when the deployment is invalid", %{conn: conn} do
+    test "sends a registration request that Canvas's schema accepts", %{conn: conn} do
       jwk_fixture()
-      stub_platform("not-an-integer")
+      stub_platform("1")
+
+      post(conn, ~p"/lti/register", @params)
+
+      assert_received {:registration_request, request}
+      assert "implicit" in request["grant_types"]
+      assert "client_credentials" in request["grant_types"]
+
+      assert [message] = request[@tool_configuration]["messages"]
+      assert message["type"] == "LtiResourceLinkRequest"
+      assert message["target_link_uri"] =~ "/lti/launch"
+      assert "link_selection" in message["placements"]
+    end
+
+    test "registers Canvas's top-level, non-numeric deployment id", %{conn: conn} do
+      jwk_fixture()
+      deployment_id = "1234:9f3c2b7e5d1a"
+
+      stub_platform_response(%{
+        "client_id" => "10000000000042",
+        "deployment_id" => deployment_id,
+        @tool_configuration => %{"domain" => "claper.example.com"}
+      })
+
+      conn = post(conn, ~p"/lti/register", @params)
+
+      assert html_response(conn, 200) =~ "Registration completed"
+      registration = Repo.get_by!(Registration, client_id: "10000000000042")
+
+      assert Repo.get_by!(Deployment, deployment_id: deployment_id).registration_id ==
+               registration.id
+    end
+
+    test "registers a platform that returns no deployment yet", %{conn: conn} do
+      jwk_fixture()
+      stub_platform_response(%{"client_id" => "client-123", @tool_configuration => %{}})
+
+      conn = post(conn, ~p"/lti/register", @params)
+
+      assert html_response(conn, 200) =~ "Registration completed"
+      assert Repo.get_by!(Registration, client_id: "client-123")
+      assert Repo.aggregate(Deployment, :count) == 0
+    end
+
+    test "does not keep a registration when the response has no client id", %{conn: conn} do
+      jwk_fixture()
+      stub_platform_response(%{@tool_configuration => %{"deployment_id" => "1"}})
 
       conn = post(conn, ~p"/lti/register", @params)
 
