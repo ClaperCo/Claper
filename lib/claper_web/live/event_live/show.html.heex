@@ -26,7 +26,7 @@
   <% focus_fit =
     cond do
       room_for_focus? -> "h-full pb-24"
-      room_tabs? -> "max-h-[40dvh] max-md:h-full max-md:max-h-none"
+      room_tabs? -> "max-h-[40dvh] phone:h-full phone:max-h-none"
       true -> "max-h-[40dvh]"
     end %>
   <div class="h-[100dvh] overflow-hidden bg-black lg:bg-primary-700">
@@ -41,7 +41,7 @@
         !room_for_focus? && focus_content? != captions_visible? &&
           "grid-rows-[auto_auto_minmax(0,1fr)]",
         !focus_content? && !captions_visible? && "grid-rows-[auto_minmax(0,1fr)]",
-        room_tabs? && "max-md:flex max-md:flex-col"
+        room_tabs? && "phone:flex phone:flex-col"
       ]}
     >
       <div
@@ -78,7 +78,7 @@
         phx-click-away={JS.hide(to: "#identity-menu")}
         class={[
           "absolute bottom-16 left-2 z-40 hidden w-64 rounded-2xl border border-white/10 bg-gray-900 p-2 text-white shadow-2xl",
-          room_tabs? && "max-md:bottom-[calc(7.5rem+env(safe-area-inset-bottom))]"
+          room_tabs? && "phone:bottom-[calc(7.5rem+env(safe-area-inset-bottom))]"
         ]}
       >
         <p class="px-3 pb-2 pt-1 text-xs font-semibold uppercase tracking-wide text-gray-400">
@@ -168,8 +168,8 @@
           room_for_focus? && "h-full",
           !room_for_focus? && interaction_mode? && "h-auto max-h-[40dvh]",
           !room_for_focus? && !interaction_mode? && "h-[40dvh] min-h-40 max-h-[26rem]",
-          question_tab? && "max-md:flex-1 max-md:max-h-none",
-          messages_tab? && "max-md:hidden"
+          question_tab? && "phone:flex-1 phone:max-h-none",
+          messages_tab? && "phone:hidden"
         ]}
       >
         <div
@@ -384,8 +384,8 @@
         id="chat-panel"
         class={[
           "relative min-h-0 overflow-visible bg-black",
-          question_tab? && "max-md:hidden",
-          messages_tab? && "max-md:flex-1"
+          question_tab? && "phone:hidden",
+          messages_tab? && "phone:flex-1"
         ]}
       >
         <div
@@ -529,8 +529,8 @@
         id="room-composer"
         class={[
           "absolute inset-x-0 bottom-0 z-30 bg-transparent px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2",
-          room_tabs? && "max-md:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] max-md:pb-3",
-          question_tab? && "max-md:hidden"
+          room_tabs? && "phone:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] phone:pb-3",
+          question_tab? && "phone:hidden"
         ]}
       >
         <%= if @state.chat_enabled do %>
@@ -584,7 +584,7 @@
       <nav
         :if={room_tabs?}
         id="room-tabs"
-        class="z-30 grid h-[calc(3.5rem+env(safe-area-inset-bottom))] shrink-0 grid-cols-2 gap-2 border-t border-white/10 bg-black px-3 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] md:hidden"
+        class="z-30 hidden h-[calc(3.5rem+env(safe-area-inset-bottom))] shrink-0 grid-cols-2 gap-2 border-t border-white/10 bg-black px-3 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] phone:grid"
       >
         <button
           :for={

@@ -235,6 +235,8 @@ defmodule ClaperWeb.EventLive.Show do
       socket.assigns.state.message_reaction_enabled !=
         presentation_state.message_reaction_enabled
 
+    chat_toggled = socket.assigns.state.chat_enabled != presentation_state.chat_enabled
+
     socket =
       socket
       |> assign(:state, presentation_state)
@@ -246,6 +248,8 @@ defmodule ClaperWeb.EventLive.Show do
       else
         socket
       end
+
+    socket = if chat_toggled, do: assign(socket, :room_tab, "question"), else: socket
 
     {:noreply, if(position_changed, do: refresh_current_interaction(socket), else: socket)}
   end
