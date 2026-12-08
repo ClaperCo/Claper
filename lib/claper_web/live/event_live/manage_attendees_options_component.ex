@@ -39,9 +39,7 @@ defmodule ClaperWeb.EventLive.ManageAttendeesOptionsComponent do
 
       <div class="space-y-2 px-1">
         <.toggle_row
-          label={
-            if @state.chat_enabled, do: gettext("Disable messages"), else: gettext("Enable messages")
-          }
+          label={gettext("Enable messages")}
           checked={@state.chat_enabled}
           key={:chat_enabled}
           shortcut={if @create == nil, do: "A", else: nil}
@@ -63,11 +61,7 @@ defmodule ClaperWeb.EventLive.ManageAttendeesOptionsComponent do
           </:icon>
         </.toggle_row>
         <.toggle_row
-          label={
-            if @state.anonymous_chat_enabled,
-              do: gettext("Reject anonymous messages"),
-              else: gettext("Allow anonymous messages")
-          }
+          label={gettext("Allow anonymous messages")}
           checked={@state.anonymous_chat_enabled}
           key={:anonymous_chat_enabled}
           shortcut={if @create == nil, do: "S", else: nil}
@@ -86,11 +80,7 @@ defmodule ClaperWeb.EventLive.ManageAttendeesOptionsComponent do
           </:icon>
         </.toggle_row>
         <.toggle_row
-          label={
-            if @state.message_reaction_enabled,
-              do: gettext("Disable reactions"),
-              else: gettext("Enable reactions")
-          }
+          label={gettext("Enable reactions")}
           checked={@state.message_reaction_enabled}
           key={:message_reaction_enabled}
           shortcut={if @create == nil, do: "D", else: nil}

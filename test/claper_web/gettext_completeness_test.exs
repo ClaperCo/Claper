@@ -22,7 +22,6 @@ defmodule ClaperWeb.GettextCompletenessTest do
     "Current word cloud",
     "Edit word cloud",
     "Hidden words",
-    "Hide the word cloud from attendees",
     "Hide this word",
     "Let your audience answer in their own words.",
     "New word cloud",

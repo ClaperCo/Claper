@@ -37,11 +37,7 @@ defmodule ClaperWeb.EventLive.ManagePresentationOptionsComponent do
 
       <div class="space-y-2 px-1">
         <.toggle_row
-          label={
-            if @state.join_screen_visible,
-              do: gettext("Hide instructions to join"),
-              else: gettext("Show instructions to join")
-          }
+          label={gettext("Show instructions to join")}
           checked={@state.join_screen_visible}
           key={:join_screen_visible}
           shortcut={if @create == nil, do: "Q", else: nil}
@@ -64,7 +60,7 @@ defmodule ClaperWeb.EventLive.ManagePresentationOptionsComponent do
           </:icon>
         </.toggle_row>
         <.toggle_row
-          label={if @state.chat_visible, do: gettext("Hide messages"), else: gettext("Show messages")}
+          label={gettext("Show messages")}
           checked={@state.chat_visible}
           key={:chat_visible}
           shortcut={if @create == nil, do: "W", else: nil}
@@ -86,11 +82,7 @@ defmodule ClaperWeb.EventLive.ManagePresentationOptionsComponent do
           </:icon>
         </.toggle_row>
         <.toggle_row
-          label={
-            if @state.show_only_pinned,
-              do: gettext("Show all messages"),
-              else: gettext("Show only pinned messages")
-          }
+          label={gettext("Show only pinned messages")}
           checked={@state.show_only_pinned}
           key={:show_only_pinned}
           shortcut={if @create == nil, do: "E", else: nil}
@@ -113,11 +105,7 @@ defmodule ClaperWeb.EventLive.ManagePresentationOptionsComponent do
           </:icon>
         </.toggle_row>
         <.toggle_row
-          label={
-            if @state.show_attendee_count,
-              do: gettext("Hide attendee count"),
-              else: gettext("Show attendee count")
-          }
+          label={gettext("Show attendee count")}
           checked={@state.show_attendee_count}
           key={:show_attendee_count}
           shortcut={if @create == nil, do: "R", else: nil}
