@@ -8,6 +8,13 @@
   themes: claper --default;
 }
 
+/* A phone turned sideways is wide but short, and still too small for two panes. */
+@custom-variant phone {
+  @media (width < 48rem), (height < 500px) {
+    @slot;
+  }
+}
+
 @utility btn {
   @apply rounded-full !font-display text-body h-12;
   &:where(.btn-circle) {
