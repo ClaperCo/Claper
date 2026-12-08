@@ -1423,6 +1423,7 @@ msgid "Allow anonymous submissions"
 msgstr "Atļaut anonīmus iesniegumus"
 
 #: lib/claper_web/live/event_live/quiz_component.ex
+#: lib/claper_web/live/event_live/show.ex
 #, elixir-autogen, elixir-format
 msgid "Please sign in to submit your answers"
 msgstr "Lūdzu, pierakstieties, lai iesniegtu savas atbildes"
@@ -4110,3 +4111,13 @@ msgid_plural "This event ends automatically after %{count} days without activity
 msgstr[0] "Šis pasākums automātiski beigsies pēc %{count} dienām bez aktivitātes."
 msgstr[1] "Šis pasākums automātiski beigsies pēc %{count} dienas bez aktivitātes."
 msgstr[2] "Šis pasākums automātiski beigsies pēc %{count} dienām bez aktivitātes."
+
+#: lib/claper_web/live/event_live/show.ex
+#, elixir-autogen, elixir-format
+msgid "Please answer every question first."
+msgstr "Lūdzu, vispirms atbildiet uz visiem jautājumiem."
+
+#: lib/claper_web/live/event_live/show.ex
+#, elixir-autogen, elixir-format
+msgid "The quiz changed while you were answering. Please pick your answers again."
+msgstr "Kamēr atbildējāt, viktorīna tika mainīta. Lūdzu, izvēlieties atbildes vēlreiz."

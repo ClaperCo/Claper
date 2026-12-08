@@ -3,17 +3,16 @@ defmodule ClaperWeb.EventLive.QuizComponent do
 
   @impl true
   def render(assigns) do
+    current_question = check_current_question(assigns)
+
     assigns =
       assigns
       |> assign_new(:focus_mode, fn -> false end)
       |> assign(:is_submitted, assigns.current_quiz_responses != [])
-      |> assign(
-        :current_question,
-        check_current_question(assigns)
-      )
+      |> assign(:current_question, current_question)
       |> assign(
         :has_selection,
-        assigns.selected_quiz_question_opts != []
+        answered?(current_question, assigns.selected_quiz_question_opts)
       )
       |> assign(
         :response_opt_ids,
@@ -305,6 +304,11 @@ defmodule ClaperWeb.EventLive.QuizComponent do
       to: "#extended-quiz"
     )
   end
+
+  defp answered?(nil, _selected), do: false
+
+  defp answered?(question, selected),
+    do: Enum.any?(selected, &(&1.quiz_question_id == question.id))
 
   defp check_current_question(assigns) do
     if assigns.current_quiz_responses != [] && not assigns.quiz.show_results do

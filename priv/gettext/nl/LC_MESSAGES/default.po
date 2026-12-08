@@ -1419,6 +1419,7 @@ msgid "Allow anonymous submissions"
 msgstr "Anonieme inzendingen toestaan"
 
 #: lib/claper_web/live/event_live/quiz_component.ex
+#: lib/claper_web/live/event_live/show.ex
 #, elixir-autogen, elixir-format
 msgid "Please sign in to submit your answers"
 msgstr "Log in om je antwoorden in te dienen"
@@ -4102,3 +4103,13 @@ msgid "This event ends automatically after %{count} day without activity."
 msgid_plural "This event ends automatically after %{count} days without activity."
 msgstr[0] "Dit evenement eindigt automatisch na %{count} dag zonder activiteit."
 msgstr[1] "Dit evenement eindigt automatisch na %{count} dagen zonder activiteit."
+
+#: lib/claper_web/live/event_live/show.ex
+#, elixir-autogen, elixir-format
+msgid "Please answer every question first."
+msgstr "Beantwoord eerst alle vragen."
+
+#: lib/claper_web/live/event_live/show.ex
+#, elixir-autogen, elixir-format
+msgid "The quiz changed while you were answering. Please pick your answers again."
+msgstr "De quiz is gewijzigd terwijl je antwoordde. Kies je antwoorden opnieuw."

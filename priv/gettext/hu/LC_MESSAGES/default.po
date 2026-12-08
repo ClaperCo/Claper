@@ -1419,6 +1419,7 @@ msgid "Allow anonymous submissions"
 msgstr "Névtelen beküldés engedélyezése"
 
 #: lib/claper_web/live/event_live/quiz_component.ex
+#: lib/claper_web/live/event_live/show.ex
 #, elixir-autogen, elixir-format
 msgid "Please sign in to submit your answers"
 msgstr "Jelentkezzen be a válaszok beküldéséhez"
@@ -4100,3 +4101,13 @@ msgid "This event ends automatically after %{count} day without activity."
 msgid_plural "This event ends automatically after %{count} days without activity."
 msgstr[0] "Az esemény automatikusan lezárul, ha %{count} napig nincs aktivitás."
 msgstr[1] "Az esemény automatikusan lezárul, ha %{count} napig nincs aktivitás."
+
+#: lib/claper_web/live/event_live/show.ex
+#, elixir-autogen, elixir-format
+msgid "Please answer every question first."
+msgstr "Először válaszoljon minden kérdésre."
+
+#: lib/claper_web/live/event_live/show.ex
+#, elixir-autogen, elixir-format
+msgid "The quiz changed while you were answering. Please pick your answers again."
+msgstr "A kvíz megváltozott, miközben válaszolt. Kérjük, válassza ki újra a válaszait."

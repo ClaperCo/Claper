@@ -319,7 +319,7 @@ defmodule Claper.Quizzes do
   defp submit_responses(identity, event_uuid, quiz_opts, quiz_id) do
     with {:ok, option_ids} <- response_option_ids(quiz_opts) do
       Repo.transaction(fn ->
-        options = lock_quiz_options(quiz_id, option_ids)
+        options = lock_quiz_options(identity, quiz_id, option_ids)
 
         now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
 
@@ -343,9 +343,12 @@ defmodule Claper.Quizzes do
     end
   end
 
-  defp lock_quiz_options(quiz_id, option_ids) do
+  defp lock_quiz_options(identity, quiz_id, option_ids) do
     quiz = Repo.one(from q in Quiz, where: q.id == ^quiz_id, lock: "FOR SHARE")
     if is_nil(quiz) or not quiz.enabled, do: Repo.rollback(:not_open)
+
+    if is_nil(identity.user_id) and not quiz.allow_anonymous,
+      do: Repo.rollback(:sign_in_required)
 
     options =
       Repo.all(
