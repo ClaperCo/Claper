@@ -50,6 +50,8 @@ defmodule ClaperWeb do
       use Phoenix.LiveView,
         layout: {ClaperWeb.LayoutView, :live}
 
+      on_mount ClaperWeb.FreshAssets
+
       unquote(view_helpers())
     end
   end
@@ -59,6 +61,7 @@ defmodule ClaperWeb do
       use Phoenix.LiveView,
         layout: {ClaperWeb.LayoutView, :admin_app}
 
+      on_mount ClaperWeb.FreshAssets
       on_mount ClaperWeb.AdminLive.NavHook
 
       unquote(view_helpers())
