@@ -126,7 +126,12 @@ defmodule ClaperWeb.EventLive.InteractionComponentsTest do
   end
 
   test "quiz uses the feature preview card and selected answer styling" do
-    option = %QuizQuestionOpt{id: 1, content: "10-20 minutes", is_correct: true}
+    option = %QuizQuestionOpt{
+      id: 1,
+      quiz_question_id: 3,
+      content: "10-20 minutes",
+      is_correct: true
+    }
 
     question = %QuizQuestion{
       id: 1,

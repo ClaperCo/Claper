@@ -9,6 +9,7 @@ defmodule ClaperWeb.EventLive.ShowTest do
     PollsFixtures,
     PostsFixtures,
     PresentationsFixtures,
+    QuizzesFixtures,
     WordCloudsFixtures
   }
 
@@ -687,6 +688,86 @@ defmodule ClaperWeb.EventLive.ShowTest do
     end
   end
 
+  describe "quiz" do
+    setup %{user: user} do
+      presentation_file = presentation_file_fixture(%{user: user}, [:event])
+      presentation_state_fixture(%{presentation_file: presentation_file})
+
+      quiz =
+        quiz_fixture(%{
+          presentation_file: presentation_file,
+          position: 0,
+          enabled: true,
+          allow_anonymous: true,
+          quiz_questions: [quiz_question("First?"), quiz_question("Second?")]
+        })
+
+      %{quiz: quiz, event: presentation_file.event}
+    end
+
+    test "each question waits for its own answer before the attendee can go on", %{
+      quiz: quiz,
+      event: event
+    } do
+      [first, _second] = quiz.quiz_questions
+      {:ok, view, _html} = live(build_conn(), ~p"/e/#{event.code}")
+
+      pick_quiz_answer(view, first)
+      view |> element(~s(button[phx-click="next-question"])) |> render_click()
+
+      assert has_element?(view, ~s(button[phx-click="submit-quiz"][disabled]))
+    end
+
+    test "a quiz with an unanswered question is not sent", %{quiz: quiz, event: event} do
+      [first, _second] = quiz.quiz_questions
+      {:ok, view, _html} = live(build_conn(), ~p"/e/#{event.code}")
+
+      pick_quiz_answer(view, first)
+
+      assert render_hook(view, "submit-quiz", %{}) =~ "Please answer every question first."
+      assert Claper.Repo.all(Claper.Quizzes.QuizResponse) == []
+    end
+
+    test "a quiz that asks for an account takes no answers pushed by an anonymous attendee", %{
+      quiz: quiz,
+      event: event
+    } do
+      quiz |> Ecto.Changeset.change(allow_anonymous: false) |> Claper.Repo.update!()
+      [first, second] = quiz.quiz_questions
+      {:ok, view, _html} = live(build_conn(), ~p"/e/#{event.code}")
+
+      pick_quiz_answer(view, first)
+      view |> element(~s(button[phx-click="next-question"])) |> render_click()
+      pick_quiz_answer(view, second)
+
+      assert render_hook(view, "submit-quiz", %{}) =~ "Please sign in to submit your answers"
+      assert Claper.Repo.all(Claper.Quizzes.QuizResponse) == []
+    end
+
+    test "answers that no longer fit the quiz are cleared with a message", %{
+      quiz: quiz,
+      event: event
+    } do
+      [first, second] = quiz.quiz_questions
+      {:ok, view, _html} = live(build_conn(), ~p"/e/#{event.code}")
+
+      pick_quiz_answer(view, first)
+      view |> element(~s(button[phx-click="next-question"])) |> render_click()
+      pick_quiz_answer(view, second)
+      second.quiz_question_opts |> hd() |> Claper.Repo.delete!()
+
+      assert view |> element(~s(button[phx-click="submit-quiz"])) |> render_click() =~
+               "The quiz changed while you were answering. Please pick your answers again."
+
+      refute has_element?(
+               view,
+               ~s(button[phx-click="select-quiz-question-opt"][aria-pressed="true"])
+             )
+
+      assert Claper.Repo.all(Claper.Quizzes.QuizResponse) == []
+    end
+  end
+
   defp count_reactions(count) do
     receive do
       {:react, :heart} -> count_reactions(count + 1)
@@ -715,6 +796,25 @@ defmodule ClaperWeb.EventLive.ShowTest do
     |> element("##{word_cloud.id}-word-cloud-cloud")
     |> render()
     |> word_cloud_names()
+  end
+
+  defp quiz_question(content) do
+    %{
+      content: content,
+      type: "qcm",
+      quiz_question_opts: [
+        %{content: "Right", is_correct: true},
+        %{content: "Wrong", is_correct: false}
+      ]
+    }
+  end
+
+  defp pick_quiz_answer(view, question) do
+    [opt | _] = question.quiz_question_opts
+
+    view
+    |> element(~s(button[phx-click="select-quiz-question-opt"][phx-value-opt="#{opt.id}"]))
+    |> render_click()
   end
 
   defp classes(document, selector) do

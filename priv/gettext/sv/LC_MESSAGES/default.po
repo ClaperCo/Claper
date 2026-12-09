@@ -1454,6 +1454,7 @@ msgid "Allow anonymous submissions"
 msgstr "Tillåt anonyma svar"
 
 #: lib/claper_web/live/event_live/quiz_component.ex
+#: lib/claper_web/live/event_live/show.ex
 #, elixir-autogen, elixir-format
 msgid "Please sign in to submit your answers"
 msgstr "Vänligen logga in för att skicka dina svar"
@@ -4136,3 +4137,13 @@ msgid "This event ends automatically after %{count} day without activity."
 msgid_plural "This event ends automatically after %{count} days without activity."
 msgstr[0] "Det här evenemanget avslutas automatiskt efter %{count} dag utan aktivitet."
 msgstr[1] "Det här evenemanget avslutas automatiskt efter %{count} dagar utan aktivitet."
+
+#: lib/claper_web/live/event_live/show.ex
+#, elixir-autogen, elixir-format
+msgid "Please answer every question first."
+msgstr "Svara på alla frågor först."
+
+#: lib/claper_web/live/event_live/show.ex
+#, elixir-autogen, elixir-format
+msgid "The quiz changed while you were answering. Please pick your answers again."
+msgstr "Quizet ändrades medan du svarade. Välj dina svar igen."

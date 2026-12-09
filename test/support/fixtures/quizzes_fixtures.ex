@@ -16,6 +16,7 @@ defmodule Claper.QuizzesFixtures do
         position: 42,
         enabled: false,
         show_results: false,
+        allow_anonymous: true,
         presentation_file_id: presentation_file.id,
         quiz_questions: [
           %{
