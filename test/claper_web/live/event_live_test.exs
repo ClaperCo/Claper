@@ -658,7 +658,7 @@ defmodule ClaperWeb.EventLiveTest do
       assert quiz.reveal_answers
       refute quiz.show_results
       assert has_element?(manage_live, ~s(#{reveal}[aria-checked="true"]))
-      assert has_element?(manage_live, "aside", "Hide correct answers")
+      assert has_element?(manage_live, "aside", "Reveal correct answers")
       refute has_element?(manage_live, "#{next}[disabled]")
 
       manage_live |> element(reveal) |> render_click()

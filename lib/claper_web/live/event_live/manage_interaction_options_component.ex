@@ -84,11 +84,7 @@ defmodule ClaperWeb.EventLive.ManageInteractionOptionsComponent do
               </.toggle_row>
 
               <.toggle_row
-                label={
-                  if @current_interaction.reveal_answers,
-                    do: gettext("Hide correct answers"),
-                    else: gettext("Reveal correct answers")
-                }
+                label={gettext("Reveal correct answers")}
                 checked={@current_interaction.reveal_answers}
                 key={:quiz_reveal_answers}
                 shortcut={if @create == nil, do: "X", else: nil}
