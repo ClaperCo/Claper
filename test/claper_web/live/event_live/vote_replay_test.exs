@@ -215,7 +215,15 @@ defmodule ClaperWeb.EventLive.VoteReplayTest do
       replay_views =
         for _tab <- 1..3 do
           {:ok, replay_view, _} = live(attendee_conn, ~p"/e/#{presentation.event.code}")
-          render_hook(replay_view, "select-quiz-question-opt", %{"opt" => "#{second.id}"})
+
+          # A tab of the same attendee starts from the answers picked in the last one.
+          unless has_element?(
+                   replay_view,
+                   ~s(button[phx-value-opt="#{second.id}"][aria-pressed="true"])
+                 ) do
+            render_hook(replay_view, "select-quiz-question-opt", %{"opt" => "#{second.id}"})
+          end
+
           replay_view
         end
 

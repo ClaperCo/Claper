@@ -3,6 +3,7 @@ defmodule ClaperWeb.EventLive.Show do
   use ClaperWeb, :live_view
 
   alias Claper.{Posts, Polls, Forms, Presentations, Quizzes, Stats, Transcriptions, WordClouds}
+  alias Claper.Quizzes.Drafts
   alias ClaperWeb.{Presence, SecurityAudit}
 
   on_mount(ClaperWeb.AttendeeLiveAuth)
@@ -765,7 +766,10 @@ defmodule ClaperWeb.EventLive.Show do
         _params,
         %{assigns: %{current_quiz_question_idx: current_quiz_question_idx}} = socket
       ) do
-    {:noreply, socket |> assign(:current_quiz_question_idx, current_quiz_question_idx + 1)}
+    {:noreply,
+     socket
+     |> assign(:current_quiz_question_idx, current_quiz_question_idx + 1)
+     |> save_quiz_draft()}
   end
 
   @impl true
@@ -774,7 +778,10 @@ defmodule ClaperWeb.EventLive.Show do
         _params,
         %{assigns: %{current_quiz_question_idx: current_quiz_question_idx}} = socket
       ) do
-    {:noreply, socket |> assign(:current_quiz_question_idx, current_quiz_question_idx - 1)}
+    {:noreply,
+     socket
+     |> assign(:current_quiz_question_idx, current_quiz_question_idx - 1)
+     |> save_quiz_draft()}
   end
 
   @impl true
@@ -806,7 +813,7 @@ defmodule ClaperWeb.EventLive.Show do
           do: Enum.reject(selected, &(&1.id == option.id)),
           else: [option | selected]
 
-      {:noreply, assign(socket, :selected_quiz_question_opts, selected)}
+      {:noreply, socket |> assign(:selected_quiz_question_opts, selected) |> save_quiz_draft()}
     else
       _ -> {:noreply, socket}
     end
@@ -828,6 +835,7 @@ defmodule ClaperWeb.EventLive.Show do
          ) do
       {:ok, updated_quiz} ->
         SecurityAudit.observe(socket, "quiz", quiz.id, "submission_burst", 20)
+        Drafts.delete(draft_participant(socket), quiz.id)
 
         {:noreply,
          socket
@@ -837,6 +845,7 @@ defmodule ClaperWeb.EventLive.Show do
 
       {:error, :already_submitted} ->
         SecurityAudit.observe(socket, "quiz", quiz.id, "already_submitted")
+        Drafts.delete(draft_participant(socket), quiz.id)
 
         {:noreply,
          socket
@@ -845,6 +854,8 @@ defmodule ClaperWeb.EventLive.Show do
 
       {:error, :invalid_options} ->
         SecurityAudit.observe(socket, "quiz", quiz.id, "invalid_options")
+        Drafts.delete(draft_participant(socket), quiz.id)
+
         {:noreply, refresh_current_interaction(socket, true)}
 
       {:error, _reason} ->
@@ -1139,9 +1150,7 @@ defmodule ClaperWeb.EventLive.Show do
         socket
         |> assign(:current_quiz_question_idx, length(interaction.quiz_questions))
       else
-        socket
-        |> assign(:current_quiz_question_idx, 0)
-        |> assign(:selected_quiz_question_opts, [])
+        restore_quiz_draft(socket, interaction)
       end
     end
   end
@@ -1156,6 +1165,36 @@ defmodule ClaperWeb.EventLive.Show do
   defp load_current_interaction(socket, interaction, _same_interaction) do
     socket |> assign(:current_interaction, interaction)
   end
+
+  # A phone that loses its connection mounts a fresh view, so the answers
+  # picked so far are kept outside it until the quiz is sent.
+  defp restore_quiz_draft(socket, quiz) do
+    {idx, option_ids} = Drafts.get(draft_participant(socket), quiz.id) || {0, []}
+    options = Enum.flat_map(quiz.quiz_questions, & &1.quiz_question_opts)
+
+    socket
+    |> assign(:current_quiz_question_idx, idx |> min(length(quiz.quiz_questions) - 1) |> max(0))
+    |> assign(:selected_quiz_question_opts, Enum.filter(options, &(&1.id in option_ids)))
+  end
+
+  defp save_quiz_draft(
+         %{assigns: %{current_interaction: %Quizzes.Quiz{} = quiz, current_quiz_responses: []}} =
+           socket
+       ) do
+    Drafts.put(
+      draft_participant(socket),
+      quiz.id,
+      socket.assigns.current_quiz_question_idx,
+      Enum.map(socket.assigns.selected_quiz_question_opts, & &1.id)
+    )
+
+    socket
+  end
+
+  defp save_quiz_draft(socket), do: socket
+
+  defp draft_participant(%{assigns: %{current_user: %{id: id}}}), do: {:user, id}
+  defp draft_participant(socket), do: {:attendee, socket.assigns.attendee_identifier}
 
   # Only the presenter's visibility setting controls whether results reach the attendee.
   defp assign_visible_words(

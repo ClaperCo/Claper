@@ -21,6 +21,7 @@ defmodule Claper.Application do
       {Phoenix.PubSub, name: Claper.PubSub},
       # Start the rate limiter before the endpoint accepts requests
       Claper.RateLimit,
+      Claper.Quizzes.Drafts,
       # Start the Endpoint (http/https)
       ClaperWeb.Presence,
       ClaperWeb.Endpoint,
