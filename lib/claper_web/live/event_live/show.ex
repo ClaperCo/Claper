@@ -117,6 +117,7 @@ defmodule ClaperWeb.EventLive.Show do
       |> assign(:selected_poll_opt, [])
       |> assign(:selected_quiz_question_opts, [])
       |> assign(:current_quiz_question_idx, 0)
+      |> assign(:room_tab, "question")
       |> assign(:event, event)
       |> assign(:state, event.presentation_file.presentation_state)
       |> assign(:slide_urls, slide_urls)
@@ -234,6 +235,8 @@ defmodule ClaperWeb.EventLive.Show do
       socket.assigns.state.message_reaction_enabled !=
         presentation_state.message_reaction_enabled
 
+    chat_toggled = socket.assigns.state.chat_enabled != presentation_state.chat_enabled
+
     socket =
       socket
       |> assign(:state, presentation_state)
@@ -245,6 +248,8 @@ defmodule ClaperWeb.EventLive.Show do
       else
         socket
       end
+
+    socket = if chat_toggled, do: assign(socket, :room_tab, "question"), else: socket
 
     {:noreply, if(position_changed, do: refresh_current_interaction(socket), else: socket)}
   end
@@ -858,6 +863,12 @@ defmodule ClaperWeb.EventLive.Show do
     {:noreply, socket}
   end
 
+  @impl true
+  def handle_event("switch-room-tab", %{"tab" => tab}, socket)
+      when tab in ["question", "messages"] do
+    {:noreply, assign(socket, :room_tab, tab)}
+  end
+
   def toggle_side_menu(js \\ %JS{}) do
     js
     |> JS.toggle(
@@ -1074,6 +1085,7 @@ defmodule ClaperWeb.EventLive.Show do
   defp get_current_interaction(socket, event, position) do
     with interaction <- Interactions.get_active_interaction(event, position) do
       socket
+      |> follow_new_interaction(interaction)
       |> assign(:current_interaction, interaction)
       |> load_current_interaction(interaction, false)
     end
@@ -1087,12 +1099,24 @@ defmodule ClaperWeb.EventLive.Show do
       preserve_state && same_interaction?(socket.assigns.current_interaction, interaction)
 
     socket
+    |> follow_new_interaction(interaction)
     |> assign(:current_interaction, interaction)
     |> load_current_interaction(interaction, same_interaction)
   end
 
   defp same_interaction?(%{id: current_id}, %{id: next_id}), do: current_id == next_id
   defp same_interaction?(_, _), do: false
+
+  defp follow_new_interaction(socket, interaction) do
+    if interaction_key(socket.assigns[:current_interaction]) == interaction_key(interaction) do
+      socket
+    else
+      assign(socket, :room_tab, "question")
+    end
+  end
+
+  defp interaction_key(%{__struct__: module, id: id}), do: {module, id}
+  defp interaction_key(_), do: nil
 
   defp assign_current_slide(socket, position) do
     presentation_file =

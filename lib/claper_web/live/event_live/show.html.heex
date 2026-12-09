@@ -15,15 +15,33 @@
   <% captions_visible? =
     @transcription_config && @transcription_config.enabled &&
       @transcription_config.visibility in ["both", "attendee"] %>
+  <%!-- Without messages there is no feed to share the room with, so the
+  interaction takes all of it. --%>
+  <% room_for_focus? = focus_content? && !@state.chat_enabled %>
+  <%!-- A phone has no room for both, so the interaction and the messages
+  each get the screen behind a tab. --%>
+  <% room_tabs? = interaction_mode? && !room_for_focus? %>
+  <% question_tab? = room_tabs? && @room_tab == "question" %>
+  <% messages_tab? = room_tabs? && @room_tab == "messages" %>
+  <% focus_fit =
+    cond do
+      room_for_focus? -> "h-full pb-24"
+      room_tabs? -> "max-h-[40dvh] phone:h-full phone:max-h-none"
+      true -> "max-h-[40dvh]"
+    end %>
   <div class="h-[100dvh] overflow-hidden bg-black lg:bg-primary-700">
     <main
       id="attendee-room"
       class={[
         "relative mx-auto grid h-[100dvh] w-full max-w-lg overflow-hidden bg-black font-display shadow-2xl",
-        focus_content? && captions_visible? &&
+        room_for_focus? && captions_visible? && "grid-rows-[auto_minmax(0,1fr)_auto_auto]",
+        room_for_focus? && !captions_visible? && "grid-rows-[auto_minmax(0,1fr)_auto]",
+        !room_for_focus? && focus_content? && captions_visible? &&
           "grid-rows-[auto_auto_auto_minmax(0,1fr)]",
-        focus_content? != captions_visible? && "grid-rows-[auto_auto_minmax(0,1fr)]",
-        !focus_content? && !captions_visible? && "grid-rows-[auto_minmax(0,1fr)]"
+        !room_for_focus? && focus_content? != captions_visible? &&
+          "grid-rows-[auto_auto_minmax(0,1fr)]",
+        !focus_content? && !captions_visible? && "grid-rows-[auto_minmax(0,1fr)]",
+        room_tabs? && "phone:flex phone:flex-col"
       ]}
     >
       <div
@@ -58,7 +76,10 @@
       <div
         id="identity-menu"
         phx-click-away={JS.hide(to: "#identity-menu")}
-        class="absolute bottom-16 left-2 z-40 hidden w-64 rounded-2xl border border-white/10 bg-gray-900 p-2 text-white shadow-2xl"
+        class={[
+          "absolute bottom-16 left-2 z-40 hidden w-64 rounded-2xl border border-white/10 bg-gray-900 p-2 text-white shadow-2xl",
+          room_tabs? && "phone:bottom-[calc(7.5rem+env(safe-area-inset-bottom))]"
+        ]}
       >
         <p class="px-3 pb-2 pt-1 text-xs font-semibold uppercase tracking-wide text-gray-400">
           {gettext("Post as")}
@@ -144,8 +165,11 @@
         data-interaction-mode={to_string(interaction_mode?)}
         class={[
           "relative z-10 min-h-0 overflow-hidden border-y border-white/10 bg-gray-950 transition-[height] duration-300",
-          interaction_mode? && "h-auto max-h-[40dvh]",
-          !interaction_mode? && "h-[40dvh] min-h-40 max-h-[26rem]"
+          room_for_focus? && "h-full",
+          !room_for_focus? && interaction_mode? && "h-auto max-h-[40dvh]",
+          !room_for_focus? && !interaction_mode? && "h-[40dvh] min-h-40 max-h-[26rem]",
+          question_tab? && "phone:flex-1 phone:max-h-none",
+          messages_tab? && "phone:hidden"
         ]}
       >
         <div
@@ -157,7 +181,7 @@
 
         <%= case @current_interaction do %>
           <% %Claper.Polls.Poll{} -> %>
-            <div class="max-h-[40dvh] overflow-y-auto overscroll-contain p-3">
+            <div class={["overflow-y-auto overscroll-contain p-3", focus_fit]}>
               <.live_component
                 module={ClaperWeb.EventLive.PollComponent}
                 id={"#{@current_interaction.id}-poll"}
@@ -172,7 +196,7 @@
               />
             </div>
           <% %Claper.Forms.Form{} -> %>
-            <div class="max-h-[40dvh] overflow-y-auto overscroll-contain p-3">
+            <div class={["overflow-y-auto overscroll-contain p-3", focus_fit]}>
               <.live_component
                 module={ClaperWeb.EventLive.FormComponent}
                 id={"#{@current_interaction.id}-form"}
@@ -186,7 +210,7 @@
               />
             </div>
           <% %Claper.Quizzes.Quiz{} -> %>
-            <div class="max-h-[40dvh] overflow-y-auto overscroll-contain p-3">
+            <div class={["overflow-y-auto overscroll-contain p-3", focus_fit]}>
               <.live_component
                 module={ClaperWeb.EventLive.QuizComponent}
                 id={"#{@current_interaction.id}-quiz"}
@@ -202,7 +226,7 @@
               />
             </div>
           <% %Claper.WordClouds.WordCloud{} -> %>
-            <div class="max-h-[40dvh] overflow-y-auto overscroll-contain p-3">
+            <div class={["overflow-y-auto overscroll-contain p-3", focus_fit]}>
               <.live_component
                 module={ClaperWeb.EventLive.WordCloudComponent}
                 id={"#{@current_interaction.id}-word-cloud"}
@@ -212,7 +236,7 @@
               />
             </div>
           <% %Claper.Embeds.Embed{attendee_visibility: true} -> %>
-            <div class="max-h-[40dvh] overflow-y-auto overscroll-contain p-3">
+            <div class={["overflow-y-auto overscroll-contain p-3", focus_fit]}>
               <.live_component
                 id={"#{@current_interaction.id}-embed"}
                 module={ClaperWeb.EventLive.EmbedComponent}
@@ -356,11 +380,19 @@
         </div>
       </section>
 
-      <section id="chat-panel" class="relative min-h-0 overflow-visible bg-black">
+      <section
+        id="chat-panel"
+        class={[
+          "relative min-h-0 overflow-visible bg-black",
+          question_tab? && "phone:hidden",
+          messages_tab? && "phone:flex-1"
+        ]}
+      >
         <div
           id="chat-feed"
           class={[
             "h-full space-y-3 overflow-y-auto overscroll-contain px-4 pt-4",
+            !@state.chat_enabled && "hidden",
             @state.message_reaction_enabled && "pb-40",
             !@state.message_reaction_enabled && "pb-24"
           ]}
@@ -495,7 +527,11 @@
 
       <footer
         id="room-composer"
-        class="absolute inset-x-0 bottom-0 z-30 bg-transparent px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2"
+        class={[
+          "absolute inset-x-0 bottom-0 z-30 bg-transparent px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2",
+          room_tabs? && "phone:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] phone:pb-3",
+          question_tab? && "phone:hidden"
+        ]}
       >
         <%= if @state.chat_enabled do %>
           <.form
@@ -542,12 +578,31 @@
               <img src="/images/icons/send.svg" class="h-5 w-5" />
             </button>
           </.form>
-        <% else %>
-          <div class="attendee-composer flex min-h-10 items-center rounded-2xl border border-white/20 px-3 text-sm text-white/60 shadow-2xl">
-            {gettext("Messages deactivated")}
-          </div>
         <% end %>
       </footer>
+
+      <nav
+        :if={room_tabs?}
+        id="room-tabs"
+        class="z-30 hidden h-[calc(3.5rem+env(safe-area-inset-bottom))] shrink-0 grid-cols-2 gap-2 border-t border-white/10 bg-black px-3 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] phone:grid"
+      >
+        <button
+          :for={
+            {tab, label} <- [{"question", gettext("Question")}, {"messages", gettext("Messages")}]
+          }
+          type="button"
+          phx-click="switch-room-tab"
+          phx-value-tab={tab}
+          aria-pressed={to_string(@room_tab == tab)}
+          class={[
+            "rounded-xl text-sm font-bold transition-colors",
+            @room_tab == tab && "bg-primary-500 text-white",
+            @room_tab != tab && "text-gray-400 hover:bg-white/10 hover:text-white"
+          ]}
+        >
+          {label}
+        </button>
+      </nav>
     </main>
   </div>
 <% else %>
