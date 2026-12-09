@@ -957,6 +957,20 @@ defmodule ClaperWeb.EventLive.Manage do
   end
 
   @impl true
+  def handle_event("overlay-theme", %{"theme" => theme}, %{assigns: %{state: state}} = socket) do
+    case Claper.Themes.get(theme) do
+      %Claper.Themes{id: id} ->
+        {:ok, new_state} =
+          Claper.Presentations.update_presentation_state(state, %{overlay_theme: id})
+
+        {:noreply, assign(socket, :state, new_state)}
+
+      nil ->
+        {:noreply, socket}
+    end
+  end
+
+  @impl true
   def handle_event(
         "checked",
         %{"key" => "show_attendee_count", "value" => value},

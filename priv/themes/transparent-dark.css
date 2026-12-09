@@ -1,0 +1,28 @@
+/*
+ * name: Transparent, dark text
+ * name.nl: Transparant, donkere tekst
+ * name.fr: Transparent, texte sombre
+ * name.de: Transparent, dunkle Schrift
+ * order: 40
+ */
+
+/* No panel: the slide stays visible. Dark text with a light halo, made for
+   white or light slides. */
+:root {
+  --overlay-backdrop: transparent;
+  --overlay-title: #0f172a;
+  --overlay-text: #0f172a;
+  --overlay-halo:
+    0 0 max(1px, 0.035em) rgb(255 255 255 / 0.95),
+    0 0 max(2px, 0.07em) rgb(255 255 255 / 0.8);
+  --overlay-divider: rgb(15 23 42 / 0.3);
+  --overlay-bar: rgb(255 255 255 / 0.7);
+  --overlay-bar-text: #0f172a;
+  --overlay-bar-fill: rgb(134 17 237 / 0.3);
+  --overlay-correct: rgb(22 163 74 / 0.85);
+  --word-cloud-colors: #c2185b, #d35400, #b7950b, #2e7d32, #00838f, #1565c0, #5e35b1, #8e24aa, #558b2f, #e64a19;
+  --word-cloud-halo:
+    0 0 max(1px, 0.035em) rgb(255 255 255 / 0.95),
+    0 0 max(2px, 0.07em) rgb(255 255 255 / 0.8),
+    0 max(1px, 0.03em) max(3px, 0.1em) rgb(255 255 255 / 0.6);
+}

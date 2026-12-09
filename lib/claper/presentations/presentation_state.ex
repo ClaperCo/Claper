@@ -14,6 +14,7 @@ defmodule Claper.Presentations.PresentationState do
           banned: [String.t()] | nil,
           show_only_pinned: boolean() | nil,
           show_attendee_count: boolean() | nil,
+          overlay_theme: String.t() | nil,
           presentation_file_id: integer() | nil,
           inserted_at: NaiveDateTime.t(),
           updated_at: NaiveDateTime.t()
@@ -30,6 +31,8 @@ defmodule Claper.Presentations.PresentationState do
     field :banned, {:array, :string}, default: []
     field :show_only_pinned, :boolean, default: false
     field :show_attendee_count, :boolean, default: true
+    # Presenter theme for the interaction overlays, see Claper.Themes.
+    field :overlay_theme, :string, default: "dark"
 
     belongs_to :presentation_file, Claper.Presentations.PresentationFile
 
@@ -50,8 +53,10 @@ defmodule Claper.Presentations.PresentationState do
       :anonymous_chat_enabled,
       :show_only_pinned,
       :show_attendee_count,
-      :message_reaction_enabled
+      :message_reaction_enabled,
+      :overlay_theme
     ])
     |> validate_required([])
+    |> validate_format(:overlay_theme, ~r/\A[a-z0-9][a-z0-9_-]{0,63}\z/)
   end
 end

@@ -189,6 +189,9 @@ allow_unlink_external_provider =
 
 logout_redirect_url = get_var_from_path_or_env(config_dir, "LOGOUT_REDIRECT_URL", nil)
 
+# Directory with extra presenter themes (CSS files), next to the built-in ones.
+themes_dir = get_var_from_path_or_env(config_dir, "THEMES_DIR", nil)
+
 normalize_url = fn
   nil ->
     nil
@@ -262,6 +265,7 @@ config :claper,
   email_confirmation: email_confirmation,
   allow_unlink_external_provider: allow_unlink_external_provider,
   logout_redirect_url: logout_redirect_url,
+  themes_dir: themes_dir,
   languages: languages,
   remote_ip_proxies: remote_ip_proxies,
   remote_ip_headers: remote_ip_headers,

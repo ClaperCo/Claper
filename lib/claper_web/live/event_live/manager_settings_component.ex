@@ -14,6 +14,7 @@ defmodule ClaperWeb.EventLive.ManagerSettingsComponent do
         show_shortcut={@show_shortcut}
       />
       <ClaperWeb.EventLive.ManagePresentationOptionsComponent.render
+        id={"#{@id}-presentation"}
         state={@state}
         create={@create}
         show_shortcut={@show_shortcut}

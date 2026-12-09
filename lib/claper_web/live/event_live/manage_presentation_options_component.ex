@@ -134,8 +134,55 @@ defmodule ClaperWeb.EventLive.ManagePresentationOptionsComponent do
             </svg>
           </:icon>
         </.toggle_row>
+        <.theme_row id={"#{assigns[:id] || "presentation-options"}-theme"} state={@state} />
       </div>
     </div>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :state, :map, required: true
+
+  # Choice of presenter theme for the interaction overlays (Claper.Themes).
+  defp theme_row(assigns) do
+    locale = Gettext.get_locale(ClaperWeb.Gettext)
+    current = Claper.Themes.resolve(assigns.state.overlay_theme)
+
+    assigns =
+      assign(assigns,
+        current: current,
+        options: Enum.map(Claper.Themes.list(), &{Claper.Themes.name(&1, locale), &1.id})
+      )
+
+    ~H"""
+    <form id={"#{@id}-form"} phx-change="overlay-theme" class="flex items-center gap-2 py-1">
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        class="w-5 h-5 shrink-0 text-[#140553]"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+        <path d="M12 21a9 9 0 0 1 0 -18c4.97 0 9 3.582 9 8c0 1.06 -.474 2.078 -1.318 2.828c-.844 .75 -1.989 1.172 -3.182 1.172h-2.5a2 2 0 0 0 -1 3.75a1.3 1.3 0 0 1 -1 2.25" />
+        <path d="M8.5 10.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+        <path d="M12.5 7.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+        <path d="M16.5 10.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+      </svg>
+      <label for={"#{@id}-select"} class="text-sm text-[#140553] shrink-0">
+        {gettext("Interaction style")}
+      </label>
+      <select
+        id={"#{@id}-select"}
+        name="theme"
+        class="select select-sm select-bordered min-w-0 flex-1"
+      >
+        {Phoenix.HTML.Form.options_for_select(@options, @current)}
+      </select>
+    </form>
     """
   end
 
