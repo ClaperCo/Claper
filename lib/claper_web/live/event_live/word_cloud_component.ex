@@ -69,8 +69,7 @@ defmodule ClaperWeb.EventLive.WordCloudComponent do
           :if={@word_cloud.show_results and @words != []}
           id={"#{@id}-cloud"}
           words={@words}
-          text_color="var(--color-primary-300)"
-          class="mt-4 py-2"
+          class="mt-4 aspect-[4/3]"
         />
       </div>
     </div>

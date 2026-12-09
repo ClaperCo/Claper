@@ -1,0 +1,23 @@
+/*
+ * name: Light panel
+ * name.nl: Licht blok
+ * name.fr: Panneau clair
+ * name.de: Heller Block
+ * order: 20
+ */
+
+/* A light, almost opaque panel with dark text. Pastels do not read on white,
+   so the word cloud uses deeper colours here and no halo. */
+:root {
+  --overlay-backdrop: rgb(255 255 255 / 0.93);
+  --overlay-title: #111827;
+  --overlay-text: #111827;
+  --overlay-halo: none;
+  --overlay-divider: #d1d5db;
+  --overlay-bar: #d1d5db;
+  --overlay-bar-text: #111827;
+  --overlay-bar-fill: rgb(134 17 237 / 0.35);
+  --overlay-correct: #16a34a;
+  --word-cloud-colors: #c2185b, #d35400, #b7950b, #2e7d32, #00838f, #1565c0, #5e35b1, #8e24aa, #558b2f, #e64a19;
+  --word-cloud-halo: none;
+}

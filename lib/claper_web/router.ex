@@ -142,6 +142,11 @@ defmodule ClaperWeb.Router do
     end
   end
 
+  # Presenter theme stylesheets (see Claper.Themes)
+  scope "/", ClaperWeb do
+    get("/themes/:file", ThemeController, :show)
+  end
+
   ## Authentication routes
   scope "/", ClaperWeb do
     pipe_through([:browser, :redirect_if_user_is_authenticated, :rate_limit_auth])

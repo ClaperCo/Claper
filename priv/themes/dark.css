@@ -1,0 +1,26 @@
+/*
+ * name: Dark panel
+ * name.nl: Donker blok
+ * name.fr: Panneau sombre
+ * name.de: Dunkler Block
+ * order: 10
+ */
+
+/* The default look: a dark panel over the slide. These are the same values
+   as the defaults in app.css, spelled out as a starting point to copy. */
+:root {
+  --overlay-backdrop: rgb(0 0 0 / 0.9);
+  --overlay-title: #ffffff;
+  --overlay-text: #ffffff;
+  --overlay-halo: none;
+  --overlay-divider: #374151;
+  --overlay-bar: #6b7280;
+  --overlay-bar-text: #ffffff;
+  --overlay-bar-fill: var(--color-primary-500, #8611ed);
+  --overlay-correct: #16a34a;
+  --word-cloud-colors: #ffb3ba, #ffd8a8, #fff3a3, #c1f0b2, #a8e6e2, #afcbff, #c9b8ff, #f5b8ec, #d9f2a6, #ffc8a2;
+  --word-cloud-halo:
+    0 0 max(1px, 0.035em) rgb(15 23 42 / 0.95),
+    0 0 max(2px, 0.07em) rgb(15 23 42 / 0.8),
+    0 max(1px, 0.03em) max(3px, 0.1em) rgb(15 23 42 / 0.6);
+}

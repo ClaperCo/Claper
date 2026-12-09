@@ -8,7 +8,6 @@ defmodule ClaperWeb.Component.WordCloud do
   """
   attr :id, :string, required: true
   attr :words, :list, required: true
-  attr :text_color, :string, default: nil
   attr :class, :any, default: nil
 
   def cloud(assigns) do
@@ -19,7 +18,6 @@ defmodule ClaperWeb.Component.WordCloud do
       phx-hook="WordCloud"
       phx-update="ignore"
       data-words={Jason.encode!(Enum.map(@words, &%{id: &1.key, name: &1.text, count: &1.count}))}
-      data-text-color={@text_color}
     >
     </div>
     """

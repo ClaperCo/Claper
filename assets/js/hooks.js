@@ -63,6 +63,14 @@ if (document.readyState === "loading") {
   initializeAlerts();
 }
 
+// Presenter theme stylesheet: tell word clouds to repaint once a newly
+// chosen theme has loaded, since their colours come from its variables.
+const ThemeStylesheet = {
+  mounted() {
+    this.el.addEventListener("load", () => window.dispatchEvent(new Event("claper:theme-loaded")));
+  },
+};
+
 const Hooks = {
   // Hook for handling CSV downloads from LiveView
   CSVDownloader: {
@@ -266,6 +274,7 @@ const Hooks = {
   },
 
   WordCloud,
+  ThemeStylesheet,
 };
 
 export default Hooks;

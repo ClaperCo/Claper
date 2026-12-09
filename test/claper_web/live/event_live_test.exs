@@ -863,6 +863,31 @@ defmodule ClaperWeb.EventLiveTest do
   describe "Presenter" do
     setup [:register_and_log_in_user]
 
+    test "uses the interaction style chosen in the manager", %{conn: conn, user: user} do
+      presentation_file = presentation_file_fixture(%{user: user}, [:event])
+      presentation_state_fixture(%{presentation_file: presentation_file})
+      event = presentation_file.event
+
+      {:ok, presenter_live, _html} = live(conn, ~p"/e/#{event.code}/presenter")
+      assert has_element?(presenter_live, ~s(link#overlay-theme[href="/themes/dark.css"]))
+      assert has_element?(presenter_live, ~s(#presenter[data-overlay-theme="dark"]))
+
+      {:ok, manage_live, _html} = live(conn, ~p"/e/#{event.code}/manage")
+
+      manage_live
+      |> form("#settings-pane-presentation-theme-form", %{"theme" => "transparent-dark"})
+      |> render_change()
+
+      assert has_element?(
+               presenter_live,
+               ~s(link#overlay-theme[href="/themes/transparent-dark.css"])
+             )
+
+      # Unknown themes are ignored.
+      render_change(manage_live, "overlay-theme", %{"theme" => "../../etc"})
+      assert has_element?(presenter_live, ~s(#presenter[data-overlay-theme="transparent-dark"]))
+    end
+
     test "projects the enabled word cloud and follows new and hidden words", %{
       conn: conn,
       user: user

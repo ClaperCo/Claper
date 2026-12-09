@@ -52,9 +52,71 @@
   }
 }
 
-/* Scale each word, not the cloud container, so measured widths still match the row layout. */
-#word-cloud [role="listitem"] {
-  zoom: var(--presenter-word-scale);
+/*
+ Presenter overlays (poll, quiz, word cloud). Colours come from CSS variables
+ that presenter themes override; see priv/themes/README.md. The values here are
+ the "dark" theme and also apply to word clouds outside the presenter.
+*/
+:root {
+  --overlay-backdrop: rgb(0 0 0 / 0.9);
+  --overlay-title: #ffffff;
+  --overlay-text: #ffffff;
+  --overlay-halo: none;
+  --overlay-divider: #374151;
+  --overlay-bar: #6b7280;
+  --overlay-bar-text: #ffffff;
+  --overlay-bar-fill: var(--color-primary-500, #8611ed);
+  --overlay-correct: #16a34a;
+  --word-cloud-colors: #ffb3ba, #ffd8a8, #fff3a3, #c1f0b2, #a8e6e2, #afcbff, #c9b8ff, #f5b8ec, #d9f2a6, #ffc8a2;
+  --word-cloud-halo:
+    0 0 max(1px, 0.035em) rgb(15 23 42 / 0.95),
+    0 0 max(2px, 0.07em) rgb(15 23 42 / 0.8),
+    0 max(1px, 0.03em) max(3px, 0.1em) rgb(15 23 42 / 0.6);
+}
+
+.overlay {
+  background: var(--overlay-backdrop);
+}
+
+.overlay-title {
+  color: var(--overlay-title);
+  text-shadow: var(--overlay-halo);
+}
+
+.overlay-text {
+  color: var(--overlay-text);
+  text-shadow: var(--overlay-halo);
+}
+
+.overlay-divider {
+  border-color: var(--overlay-divider);
+}
+
+.overlay-bar {
+  background: var(--overlay-bar);
+  color: var(--overlay-bar-text);
+}
+
+.overlay-bar-fill {
+  background: var(--overlay-bar-fill);
+}
+
+.overlay-bar-correct {
+  background: var(--overlay-correct);
+}
+
+.word-cloud-word {
+  position: absolute;
+  white-space: nowrap;
+  line-height: 1;
+  transition: left 0.6s ease, top 0.6s ease, font-size 0.6s ease, color 0.6s ease;
+  text-shadow: var(--word-cloud-halo);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .word-cloud-word {
+    transition: none;
+  }
 }
 
 /*

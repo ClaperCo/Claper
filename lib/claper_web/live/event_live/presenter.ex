@@ -58,6 +58,7 @@ defmodule ClaperWeb.EventLive.Presenter do
         |> assign(:event, event)
         |> assign(:iframe, !is_nil(params["iframe"]))
         |> assign(:state, event.presentation_file.presentation_state)
+        |> assign_overlay_theme(event.presentation_file.presentation_state)
         |> assign(:posts, list_posts(socket, event.uuid))
         |> assign(:pinned_posts, list_pinned_posts(socket, event.uuid))
         |> assign(:show_only_pinned, event.presentation_file.presentation_state.show_only_pinned)
@@ -131,6 +132,7 @@ defmodule ClaperWeb.EventLive.Presenter do
     {:noreply,
      socket
      |> assign(:state, state)
+     |> assign_overlay_theme(state)
      |> push_event("page", %{current_page: state.position})
      |> push_event("reset-global-react", %{})
      |> poll_at_position
@@ -530,5 +532,13 @@ defmodule ClaperWeb.EventLive.Presenter do
 
   defp list_pinned_posts(_socket, event_id) do
     Claper.Posts.list_pinned_posts(event_id, [:event, :reactions])
+  end
+
+  defp assign_overlay_theme(socket, state) do
+    theme = Claper.Themes.resolve(state.overlay_theme)
+
+    if socket.assigns[:overlay_theme] == theme,
+      do: socket,
+      else: assign(socket, :overlay_theme, theme)
   end
 end
