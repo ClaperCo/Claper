@@ -30,18 +30,27 @@ defmodule Claper.Embeds.Embed do
     timestamps()
   end
 
+  @update_fields [:enabled, :title, :content, :provider, :position, :attendee_visibility]
+
   @doc false
   def changeset(embed, attrs \\ %{}) do
     embed
-    |> cast(attrs, [
-      :enabled,
-      :title,
-      :content,
-      :provider,
-      :presentation_file_id,
-      :position,
-      :attendee_visibility
-    ])
+    |> cast(attrs, @update_fields)
+    |> validate_embed()
+  end
+
+  @doc """
+  Changeset for inserting a new embed only. Unlike `changeset/2`, it casts
+  `:presentation_file_id`, so it must never be used on the update path.
+  """
+  def create_changeset(embed, attrs \\ %{}) do
+    embed
+    |> cast(attrs, [:presentation_file_id | @update_fields])
+    |> validate_embed()
+  end
+
+  defp validate_embed(changeset) do
+    changeset
     |> validate_required([
       :title,
       :content,
