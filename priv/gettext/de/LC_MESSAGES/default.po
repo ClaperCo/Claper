@@ -3751,6 +3751,7 @@ msgid "An administrator of this Claper instance must approve this platform befor
 msgstr ""
 
 #: lib/claper_web/live/admin_live/lti_platform_live.html.heex
+#: lib/claper_web/live/event_live/manageable_post_component.ex
 #, elixir-autogen, elixir-format
 msgid "Approve"
 msgstr ""
@@ -4100,3 +4101,24 @@ msgid "This event ends automatically after %{count} day without activity."
 msgid_plural "This event ends automatically after %{count} days without activity."
 msgstr[0] "Diese Veranstaltung endet automatisch nach %{count} Tag ohne Aktivität."
 msgstr[1] "Diese Veranstaltung endet automatisch nach %{count} Tagen ohne Aktivität."
+
+#: lib/claper_web/live/event_live/manage_audience_responses_component.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} under review"
+msgstr ""
+
+#: lib/claper_web/live/event_live/manage_attendees_options_component.ex
+#, elixir-autogen, elixir-format
+msgid "Disable message moderation"
+msgstr ""
+
+#: lib/claper_web/live/event_live/manage_attendees_options_component.ex
+#, elixir-autogen, elixir-format
+msgid "Enable message moderation"
+msgstr ""
+
+#: lib/claper_web/live/event_live/manageable_post_component.ex
+#: lib/claper_web/live/event_live/post_component.ex
+#, elixir-autogen, elixir-format
+msgid "Under review"
+msgstr ""

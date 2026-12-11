@@ -119,6 +119,7 @@ defmodule Claper.Stats do
   def distinct_poster_count(event_id) do
     from(posts in Claper.Posts.Post,
       where: posts.event_id == ^event_id,
+      where: posts.approved == true and is_nil(posts.deleted_at),
       select: count(posts.user_id, :distinct) + count(posts.attendee_identifier, :distinct)
     )
     |> Repo.one()
@@ -148,7 +149,11 @@ defmodule Claper.Stats do
     %{
       audience_peak: audience_peak,
       unique_attendees: unique_attendees,
-      messages: from(p in Post, where: p.event_id == ^event_id) |> Repo.aggregate(:count),
+      messages:
+        from(p in Post,
+          where: p.event_id == ^event_id and p.approved == true and is_nil(p.deleted_at)
+        )
+        |> Repo.aggregate(:count),
       engagement_rate: engagement_rate(event_id, presentation_file_id, unique_attendees)
     }
   end

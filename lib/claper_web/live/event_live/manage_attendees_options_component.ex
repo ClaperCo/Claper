@@ -64,6 +64,20 @@ defmodule ClaperWeb.EventLive.ManageAttendeesOptionsComponent do
         </.toggle_row>
         <.toggle_row
           label={
+            if @state.moderation_enabled,
+              do: gettext("Disable message moderation"),
+              else: gettext("Enable message moderation")
+          }
+          checked={@state.moderation_enabled}
+          key={:moderation_enabled}
+          show_shortcut={@show_shortcut}
+        >
+          <:icon>
+            <ClaperWeb.Icons.clock class="w-5 h-5" />
+          </:icon>
+        </.toggle_row>
+        <.toggle_row
+          label={
             if @state.anonymous_chat_enabled,
               do: gettext("Reject anonymous messages"),
               else: gettext("Allow anonymous messages")

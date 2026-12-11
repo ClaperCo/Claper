@@ -80,6 +80,7 @@ defmodule ClaperWeb.EventLive.Manage do
       |> stream(:posts, posts)
       |> stream(:questions, questions)
       |> stream(:pinned_posts, pinned_posts)
+      |> assign_pending_posts(list_pending_posts(socket, event.uuid))
       |> stream(:form_submits, form_submits)
       |> assign(:pinned_post_count, length(pinned_posts))
       |> assign(:question_count, length(questions))
@@ -150,6 +151,7 @@ defmodule ClaperWeb.EventLive.Manage do
   def handle_info({:post_created, post}, socket) do
     socket =
       socket
+      |> remove_pending_post(post)
       |> stream_insert(:posts, post, at: 0)
       |> update(:post_count, fn post_count -> post_count + 1 end)
 
@@ -163,6 +165,24 @@ defmodule ClaperWeb.EventLive.Manage do
 
       _ ->
         {:noreply, socket |> push_event("scroll", %{})}
+    end
+  end
+
+  @impl true
+  def handle_info({:post_pending, post}, socket) do
+    {:noreply,
+     socket
+     |> stream_insert(:pending_posts, post, at: 0)
+     |> update(:pending_post_ids, &MapSet.put(&1, post.id))
+     |> then(&assign(&1, :pending_post_count, MapSet.size(&1.assigns.pending_post_ids)))}
+  end
+
+  @impl true
+  def handle_info({:post_updated, %{approved: false} = updated_post}, socket) do
+    if MapSet.member?(socket.assigns.pending_post_ids, updated_post.id) do
+      {:noreply, stream_insert(socket, :pending_posts, updated_post)}
+    else
+      {:noreply, socket}
     end
   end
 
@@ -187,6 +207,11 @@ defmodule ClaperWeb.EventLive.Manage do
   end
 
   @impl true
+  def handle_info({:post_deleted, %{approved: false} = deleted_post}, socket) do
+    {:noreply, remove_pending_post(socket, deleted_post)}
+  end
+
+  @impl true
   def handle_info({:post_deleted, deleted_post}, socket) do
     socket =
       socket
@@ -207,6 +232,12 @@ defmodule ClaperWeb.EventLive.Manage do
       _ ->
         {:noreply, socket}
     end
+  end
+
+  @impl true
+  def handle_info({event, %{approved: false}}, socket)
+      when event in [:post_pinned, :post_unpinned] do
+    {:noreply, socket}
   end
 
   @impl true
@@ -808,8 +839,20 @@ defmodule ClaperWeb.EventLive.Manage do
   @impl true
   def handle_event("pin", %{"id" => id}, socket) do
     case Claper.Posts.get_post_for_event(id, event_id(socket), [:event]) do
-      nil -> {:noreply, socket}
-      post -> pin(post, socket)
+      %{approved: true, deleted_at: nil} = post -> pin(post, socket)
+      _ -> {:noreply, socket}
+    end
+  end
+
+  @impl true
+  def handle_event("approve", %{"id" => id}, socket) do
+    case Claper.Posts.get_post_for_event(id, event_id(socket), [:event]) do
+      %{approved: false, deleted_at: nil} = post ->
+        {:ok, approved_post} = Claper.Posts.approve_post(post)
+        {:noreply, remove_pending_post(socket, approved_post)}
+
+      _ ->
+        {:noreply, socket}
     end
   end
 
@@ -882,6 +925,23 @@ defmodule ClaperWeb.EventLive.Manage do
         state,
         %{
           :poll_visible => value
+        }
+      )
+
+    {:noreply, socket |> assign(:state, new_state)}
+  end
+
+  @impl true
+  def handle_event(
+        "checked",
+        %{"key" => "moderation_enabled", "value" => value},
+        %{assigns: %{state: state}} = socket
+      ) do
+    {:ok, new_state} =
+      Claper.Presentations.update_presentation_state(
+        state,
+        %{
+          :moderation_enabled => value
         }
       )
 
@@ -1198,7 +1258,9 @@ defmodule ClaperWeb.EventLive.Manage do
       case tab do
         "posts" ->
           {:posts,
-           stream(socket, :posts, list_all_posts(socket, socket.assigns.event.uuid), reset: true)}
+           socket
+           |> stream(:posts, list_all_posts(socket, socket.assigns.event.uuid), reset: true)
+           |> assign_pending_posts(list_pending_posts(socket, socket.assigns.event.uuid))}
 
         "questions" ->
           {:questions,
@@ -1226,7 +1288,9 @@ defmodule ClaperWeb.EventLive.Manage do
 
         _ ->
           {:posts,
-           stream(socket, :posts, list_all_posts(socket, socket.assigns.event.uuid), reset: true)}
+           socket
+           |> stream(:posts, list_all_posts(socket, socket.assigns.event.uuid), reset: true)
+           |> assign_pending_posts(list_pending_posts(socket, socket.assigns.event.uuid))}
       end
 
     {:noreply, assign(socket, :list_tab, tab_atom)}
@@ -1562,6 +1626,31 @@ defmodule ClaperWeb.EventLive.Manage do
   defp list_all_posts(_socket, event_id) do
     Claper.Posts.list_posts(event_id, [:event, :reactions])
     |> Enum.reverse()
+  end
+
+  defp list_pending_posts(_socket, event_id) do
+    Claper.Posts.list_pending_posts(event_id, [:event, :reactions])
+    |> Enum.reverse()
+  end
+
+  defp assign_pending_posts(socket, pending_posts) do
+    socket
+    |> stream(:pending_posts, pending_posts, reset: true)
+    |> assign(:pending_post_ids, MapSet.new(pending_posts, & &1.id))
+    |> assign(:pending_post_count, length(pending_posts))
+  end
+
+  defp remove_pending_post(socket, post) do
+    if MapSet.member?(socket.assigns.pending_post_ids, post.id) do
+      pending_post_ids = MapSet.delete(socket.assigns.pending_post_ids, post.id)
+
+      socket
+      |> stream_delete(:pending_posts, post)
+      |> assign(:pending_post_ids, pending_post_ids)
+      |> assign(:pending_post_count, MapSet.size(pending_post_ids))
+    else
+      socket
+    end
   end
 
   defp list_all_questions(_socket, event_id, sort \\ "date") do

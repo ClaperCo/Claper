@@ -28,7 +28,7 @@ defmodule ClaperWeb.EventLive.Show do
 
   @post_reaction_types %{"👍" => :like, "❤️" => :love, "😂" => :lol}
 
-  @protected_post_fields ~w(user_id attendee_identifier event_id position pinned like_count love_count lol_count)
+  @protected_post_fields ~w(user_id attendee_identifier event_id position pinned like_count love_count lol_count approved deleted_at)
 
   @impl true
   def mount(%{"code" => code}, session, socket) do
@@ -227,6 +227,15 @@ defmodule ClaperWeb.EventLive.Show do
   end
 
   @impl true
+  def handle_info({:post_pending, post}, socket) do
+    if own_post?(socket, post) do
+      {:noreply, stream_insert(socket, :posts, post)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  @impl true
   def handle_info({:state_updated, presentation_state}, socket) do
     position_changed = socket.assigns.state.position != presentation_state.position
 
@@ -309,27 +318,27 @@ defmodule ClaperWeb.EventLive.Show do
 
   @impl true
   def handle_info({:post_updated, post}, socket) do
-    {:noreply, socket |> stream_insert(:posts, post)}
+    {:noreply, maybe_stream_post(socket, post)}
   end
 
   @impl true
   def handle_info({:post_pinned, post}, socket) do
-    {:noreply, socket |> stream_insert(:posts, post)}
+    {:noreply, maybe_stream_post(socket, post)}
   end
 
   @impl true
   def handle_info({:post_unpinned, post}, socket) do
-    {:noreply, socket |> stream_insert(:posts, post)}
+    {:noreply, maybe_stream_post(socket, post)}
   end
 
   @impl true
   def handle_info({:reaction_added, post}, socket) do
-    {:noreply, socket |> stream_insert(:posts, post)}
+    {:noreply, maybe_stream_post(socket, post)}
   end
 
   @impl true
   def handle_info({:reaction_removed, post}, socket) do
-    {:noreply, socket |> stream_insert(:posts, post)}
+    {:noreply, maybe_stream_post(socket, post)}
   end
 
   @impl true
@@ -337,7 +346,7 @@ defmodule ClaperWeb.EventLive.Show do
     {:noreply,
      socket
      |> stream_delete(:posts, post)
-     |> update(:post_count, fn count -> count - 1 end)}
+     |> update(:post_count, fn count -> if post.approved, do: count - 1, else: count end)}
   end
 
   @impl true
@@ -964,6 +973,15 @@ defmodule ClaperWeb.EventLive.Show do
        do: true
 
   defp own_post?(_socket, _post), do: false
+
+  # A held message is only ever streamed to its sender.
+  defp maybe_stream_post(socket, post) do
+    if Posts.published?(post) or (is_nil(post.deleted_at) and own_post?(socket, post)) do
+      stream_insert(socket, :posts, post)
+    else
+      socket
+    end
+  end
 
   defp list_posts(_socket, event_id) do
     Posts.list_posts(event_id, [:event, :reactions, :user])

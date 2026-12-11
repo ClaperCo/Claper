@@ -82,7 +82,10 @@ defmodule ClaperWeb.StatController do
           "Sent at (UTC)"
         ]
 
-        content = format_messages_for_export(event.posts)
+        content =
+          event.posts
+          |> Enum.filter(&Claper.Posts.published?/1)
+          |> format_messages_for_export()
 
         export_as_csv(conn, headers, content, "messages-#{sanitize(event.name)}")
 

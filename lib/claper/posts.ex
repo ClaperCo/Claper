@@ -18,6 +18,8 @@ defmodule Claper.Posts do
       on: p.event_id == e.id,
       select: p,
       where: e.uuid == ^event_id,
+      where: p.approved == true,
+      where: is_nil(p.deleted_at),
       order_by: [asc: p.id]
     )
     |> Repo.all()
@@ -33,7 +35,9 @@ defmodule Claper.Posts do
     query =
       from(p in Post,
         join: e in assoc(p, :event),
-        where: e.uuid == ^event_id and like(p.body, "%?%")
+        where: e.uuid == ^event_id and like(p.body, "%?%"),
+        where: p.approved == true,
+        where: is_nil(p.deleted_at)
       )
 
     query =
@@ -58,6 +62,8 @@ defmodule Claper.Posts do
       select: p,
       # Only pinned posts
       where: e.uuid == ^event_id and p.pinned == true,
+      where: p.approved == true,
+      where: is_nil(p.deleted_at),
       order_by: [asc: p.id]
     )
     |> Repo.all()
@@ -75,12 +81,38 @@ defmodule Claper.Posts do
       select: p,
       # Only unpinned posts
       where: e.uuid == ^event_id and p.pinned == false,
+      where: p.approved == true,
+      where: is_nil(p.deleted_at),
       order_by: [asc: p.id]
     )
     |> Repo.all()
     |> Repo.preload(preload)
     |> Repo.preload(replies: :user)
   end
+
+  @doc """
+  Get event posts held for moderation (not approved and not deleted).
+  """
+  def list_pending_posts(event_id, preload \\ []) do
+    from(p in Post,
+      join: e in Claper.Events.Event,
+      on: p.event_id == e.id,
+      select: p,
+      where: e.uuid == ^event_id,
+      where: p.approved == false,
+      where: is_nil(p.deleted_at),
+      order_by: [asc: p.id]
+    )
+    |> Repo.all()
+    |> Repo.preload(preload)
+    |> Repo.preload(replies: :user)
+  end
+
+  @doc """
+  Returns true when a post is visible to everyone: approved and not deleted.
+  """
+  def published?(%Post{approved: true, deleted_at: nil}), do: true
+  def published?(_post), do: false
 
   def reacted_posts(event_id, user_id, icon) when is_number(user_id) do
     from(reaction in Claper.Posts.Reaction,
@@ -160,11 +192,13 @@ defmodule Claper.Posts do
 
   """
   def create_post(event, attrs) do
-    %Post{}
+    approved = not moderation_enabled?(get_presentation_state(event))
+
+    %Post{approved: approved}
     |> Map.put(:event, event)
     |> Post.changeset(attrs)
     |> Repo.insert(returning: [:uuid])
-    |> broadcast(:post_created)
+    |> broadcast_new_post()
   end
 
   @doc """
@@ -176,28 +210,42 @@ defmodule Claper.Posts do
   the trusted post creation and update paths.
   """
   def create_attendee_post(event, actor, attrs) do
-    state =
-      from(e in Claper.Events.Event,
-        join: presentation in assoc(e, :presentation_file),
-        join: state in assoc(presentation, :presentation_state),
-        where: e.id == ^event.id,
-        select: state
-      )
-      |> Repo.one()
+    state = get_presentation_state(event)
 
     with %Claper.Presentations.PresentationState{} <- state,
          {:ok, author_attrs} <- post_author_attrs(actor),
          :ok <- attendee_chat_allowed(state, author_attrs.name) do
       Post
-      |> struct(Map.merge(author_attrs, %{event: event, position: state.position}))
+      |> struct(
+        Map.merge(author_attrs, %{
+          event: event,
+          position: state.position,
+          approved: not moderation_enabled?(state)
+        })
+      )
       |> Post.attendee_changeset(attrs)
       |> Repo.insert(returning: [:uuid])
-      |> broadcast(:post_created)
+      |> broadcast_new_post()
     else
       nil -> {:error, :not_found}
       error -> error
     end
   end
+
+  @doc """
+  Approves a post held for moderation and publishes it to everyone.
+  """
+  def approve_post(%Post{} = post) do
+    post
+    |> Post.approval_changeset(%{approved: true})
+    |> Repo.update()
+    |> broadcast(:post_created)
+  end
+
+  @doc """
+  Rejects a post held for moderation. The row is kept with `deleted_at` set.
+  """
+  def reject_post(%Post{} = post), do: soft_delete_post(post)
 
   @doc """
   Updates a post.
@@ -289,7 +337,8 @@ defmodule Claper.Posts do
   end
 
   @doc """
-  Deletes a post.
+  Deletes a post. The row is kept with `deleted_at` set and every read path
+  filters it out.
 
   ## Examples
 
@@ -300,16 +349,20 @@ defmodule Claper.Posts do
       {:error, %Ecto.Changeset{}}
 
   """
-  def delete_post(%Post{} = post) do
+  def delete_post(%Post{} = post), do: soft_delete_post(post)
+
+  defp soft_delete_post(%Post{} = post) do
     post
-    |> Repo.delete()
+    |> Post.reject_changeset()
+    |> Repo.update()
     |> broadcast(:post_deleted)
   end
 
   def delete_all_posts(:attendee_identifier, attendee_identifier, event) do
     posts =
       from(post in Claper.Posts.Post,
-        where: post.attendee_identifier == ^attendee_identifier and post.event_id == ^event.id
+        where: post.attendee_identifier == ^attendee_identifier and post.event_id == ^event.id,
+        where: is_nil(post.deleted_at)
       )
       |> Repo.all()
 
@@ -321,7 +374,8 @@ defmodule Claper.Posts do
   def delete_all_posts(:user_id, user_id, event) do
     posts =
       from(post in Claper.Posts.Post,
-        where: post.user_id == ^user_id and post.event_id == ^event.id
+        where: post.user_id == ^user_id and post.event_id == ^event.id,
+        where: is_nil(post.deleted_at)
       )
       |> Repo.all()
 
@@ -409,6 +463,28 @@ defmodule Claper.Posts do
       broadcast({:ok, post}, :reaction_removed)
     end
   end
+
+  defp get_presentation_state(%{id: event_id}) when not is_nil(event_id) do
+    from(e in Claper.Events.Event,
+      join: presentation in assoc(e, :presentation_file),
+      join: state in assoc(presentation, :presentation_state),
+      where: e.id == ^event_id,
+      select: state
+    )
+    |> Repo.one()
+  end
+
+  defp get_presentation_state(_event), do: nil
+
+  defp moderation_enabled?(%Claper.Presentations.PresentationState{moderation_enabled: true}),
+    do: true
+
+  defp moderation_enabled?(_state), do: false
+
+  defp broadcast_new_post({:ok, %Post{approved: false}} = result),
+    do: broadcast(result, :post_pending)
+
+  defp broadcast_new_post(result), do: broadcast(result, :post_created)
 
   defp post_author_attrs({:user, %Claper.Accounts.User{id: user_id}, name})
        when is_integer(user_id) do
