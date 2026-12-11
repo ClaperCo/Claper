@@ -633,6 +633,37 @@ defmodule ClaperWeb.EventLiveTest do
       assert render(manage_live) =~ "Messages (0)"
     end
 
+    test "a second delete of the same message does not decrement the count twice", %{
+      conn: conn,
+      presentation_file: presentation_file
+    } do
+      event = presentation_file.event
+      state = moderation_state(presentation_file)
+
+      {:ok, _} =
+        Claper.Presentations.update_presentation_state(state, %{moderation_enabled: true})
+
+      {:ok, post} =
+        Claper.Posts.create_attendee_post(event, {:attendee, "attendee-1", nil}, %{
+          "body" => "Delete me twice"
+        })
+
+      {:ok, manage_live, _html} = live(conn, ~p"/e/#{event.code}/manage")
+
+      manage_live
+      |> element(~s(#pending-post-list button[phx-click="approve"][phx-value-id="#{post.uuid}"]))
+      |> render_click()
+
+      assert render(manage_live) =~ "Messages (1)"
+
+      render_click(manage_live, "delete", %{"id" => post.uuid})
+      assert render(manage_live) =~ "Messages (0)"
+
+      render_click(manage_live, "delete", %{"id" => post.uuid})
+      assert render(manage_live) =~ "Messages (0)"
+      refute render(manage_live) =~ "Messages (-1)"
+    end
+
     test "flashes an error instead of silently dropping a blank reply", %{
       conn: conn,
       presentation_file: presentation_file

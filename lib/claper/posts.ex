@@ -164,11 +164,12 @@ defmodule Claper.Posts do
   @doc """
   Gets a single post scoped to the given event.
 
-  Returns `nil` if the post does not exist or does not belong to the event.
+  Returns `nil` if the post does not exist, does not belong to the event, or
+  has been deleted.
   """
   def get_post_for_event(uuid, event_id, preload \\ []) do
     from(p in Post,
-      where: p.uuid == ^uuid and p.event_id == ^event_id
+      where: p.uuid == ^uuid and p.event_id == ^event_id and is_nil(p.deleted_at)
     )
     |> Repo.one()
     |> case do
@@ -236,10 +237,21 @@ defmodule Claper.Posts do
   Approves a post held for moderation and publishes it to everyone.
   """
   def approve_post(%Post{} = post) do
-    post
-    |> Post.approval_changeset(%{approved: true})
-    |> Repo.update()
-    |> broadcast(:post_created)
+    with {:ok, _} <-
+           post
+           |> Post.approval_changeset(%{approved: true})
+           |> Ecto.Changeset.apply_action(:update) do
+      now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+
+      from(p in Post,
+        where: p.id == ^post.id and p.approved == false and is_nil(p.deleted_at)
+      )
+      |> Repo.update_all(set: [approved: true, updated_at: now])
+      |> case do
+        {1, _} -> broadcast({:ok, %{post | approved: true, updated_at: now}}, :post_created)
+        {0, _} -> {:error, :not_approvable}
+      end
+    end
   end
 
   @doc """
@@ -352,10 +364,18 @@ defmodule Claper.Posts do
   def delete_post(%Post{} = post), do: soft_delete_post(post)
 
   defp soft_delete_post(%Post{} = post) do
-    post
-    |> Post.reject_changeset()
-    |> Repo.update()
-    |> broadcast(:post_deleted)
+    now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+
+    # Conditional, so a second delete of the same message cannot re-stamp
+    # `deleted_at` and broadcast `:post_deleted` a second time. A caller that
+    # still holds a struct loaded before a concurrent delete must be a no-op
+    # too, and an in-memory `deleted_at` check cannot see that.
+    from(p in Post, where: p.id == ^post.id and is_nil(p.deleted_at))
+    |> Repo.update_all(set: [deleted_at: now, updated_at: now])
+    |> case do
+      {1, _} -> broadcast({:ok, %{post | deleted_at: now, updated_at: now}}, :post_deleted)
+      _ -> {:ok, Repo.get(Post, post.id) || post}
+    end
   end
 
   def delete_all_posts(:attendee_identifier, attendee_identifier, event) do

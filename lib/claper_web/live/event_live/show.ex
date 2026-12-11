@@ -220,10 +220,14 @@ defmodule ClaperWeb.EventLive.Show do
 
   @impl true
   def handle_info({:post_created, post}, socket) do
-    {:noreply,
-     socket
-     |> stream_insert(:posts, post)
-     |> update(:post_count, fn count -> count + 1 end)}
+    if Claper.Posts.published?(post) do
+      {:noreply,
+       socket
+       |> stream_insert(:posts, post)
+       |> update(:post_count, fn count -> count + 1 end)}
+    else
+      {:noreply, socket}
+    end
   end
 
   @impl true

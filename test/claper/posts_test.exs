@@ -330,6 +330,63 @@ defmodule Claper.PostsTest do
       refute Repo.get!(Post, post.id).approved
     end
 
+    test "an approval whose row was deleted underneath does not approve or broadcast", %{
+      event: event
+    } do
+      {:ok, post} = Posts.create_post(event, %{body: "Deleted underneath?", position: 0})
+      assert_receive {:post_pending, _}
+
+      {:ok, _} = Posts.delete_post(post)
+      assert_receive {:post_deleted, %Post{}}
+
+      assert {:error, _} = Posts.approve_post(post)
+      refute_receive {:post_created, _}
+
+      stored = Repo.get!(Post, post.id)
+      refute stored.approved
+      assert stored.deleted_at
+    end
+
+    test "a second approve of an already approved post does not approve or broadcast twice", %{
+      event: event
+    } do
+      {:ok, post} = Posts.create_post(event, %{body: "Approve twice?", position: 0})
+      assert_receive {:post_pending, _}
+
+      assert {:ok, _} = Posts.approve_post(post)
+      assert_receive {:post_created, _}
+
+      assert {:error, _} = Posts.approve_post(post)
+      refute_receive {:post_created, _}
+    end
+
+    test "get_post_for_event/3 returns nil for a soft-deleted post", %{event: event} do
+      {:ok, post} = Posts.create_post(event, %{body: "Find me deleted?", position: 0})
+      assert_receive {:post_pending, _}
+      assert %Post{} = Posts.get_post_for_event(post.uuid, event.id)
+
+      {:ok, _} = Posts.delete_post(post)
+      assert_receive {:post_deleted, _}
+
+      assert is_nil(Posts.get_post_for_event(post.uuid, event.id))
+    end
+
+    test "a second delete of an already deleted post is a no-op", %{event: event} do
+      {:ok, post} = Posts.create_post(event, %{body: "Delete twice?", position: 0})
+      assert_receive {:post_pending, _}
+
+      assert {:ok, first} = Posts.delete_post(post)
+      assert_receive {:post_deleted, %Post{id: id}}
+      assert id == post.id
+      refute is_nil(first.deleted_at)
+
+      # `post` is the stale struct a caller loaded before this delete.
+      assert {:ok, second} = Posts.delete_post(post)
+      assert second.deleted_at == first.deleted_at
+      refute_receive {:post_deleted, _}
+      assert Repo.get!(Post, post.id).deleted_at == first.deleted_at
+    end
+
     test "moderator delete of an approved post keeps the row and hides it", %{
       event: event,
       state: state

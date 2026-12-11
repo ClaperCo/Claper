@@ -8,6 +8,7 @@ defmodule Claper.Repo.Migrations.AddModerationToPosts do
     end
 
     create index(:posts, [:deleted_at])
+    create index(:posts, [:event_id, :approved])
 
     alter table(:presentation_states) do
       add :moderation_enabled, :boolean, default: false, null: false
@@ -19,6 +20,7 @@ defmodule Claper.Repo.Migrations.AddModerationToPosts do
       remove :moderation_enabled
     end
 
+    drop index(:posts, [:event_id, :approved])
     drop index(:posts, [:deleted_at])
 
     alter table(:posts) do

@@ -235,12 +235,6 @@ defmodule ClaperWeb.EventLive.Manage do
   end
 
   @impl true
-  def handle_info({event, %{approved: false}}, socket)
-      when event in [:post_pinned, :post_unpinned] do
-    {:noreply, socket}
-  end
-
-  @impl true
   def handle_info({:post_pinned, post}, socket) do
     updated_socket =
       socket
@@ -848,8 +842,10 @@ defmodule ClaperWeb.EventLive.Manage do
   def handle_event("approve", %{"id" => id}, socket) do
     case Claper.Posts.get_post_for_event(id, event_id(socket), [:event]) do
       %{approved: false, deleted_at: nil} = post ->
-        {:ok, approved_post} = Claper.Posts.approve_post(post)
-        {:noreply, remove_pending_post(socket, approved_post)}
+        case Claper.Posts.approve_post(post) do
+          {:ok, approved_post} -> {:noreply, remove_pending_post(socket, approved_post)}
+          {:error, _} -> {:noreply, socket}
+        end
 
       _ ->
         {:noreply, socket}
