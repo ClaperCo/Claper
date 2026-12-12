@@ -230,10 +230,13 @@ defmodule Claper.PostsTest do
       assert reply_uuid == reply.uuid
     end
 
-    test "delete_post/1 deletes the post" do
-      post = post_fixture()
-      assert {:ok, %Post{}} = Posts.delete_post(post)
-      assert_raise Ecto.NoResultsError, fn -> Posts.get_post!(post.uuid) end
+    test "delete_post/1 keeps the row and stamps deleted_at" do
+      post = post_fixture(%{}, [:event])
+      assert {:ok, %Post{} = deleted} = Posts.delete_post(post)
+      assert deleted.deleted_at
+
+      assert %Post{deleted_at: %NaiveDateTime{}} = Repo.get!(Post, post.id)
+      assert_hidden_from_lists(post)
     end
 
     test "get_post_for_event/3 returns post when it belongs to the event" do
@@ -255,6 +258,273 @@ defmodule Claper.PostsTest do
     test "get_post_for_event/3 returns nil for nonexistent post uuid" do
       event = event_fixture()
       assert is_nil(Posts.get_post_for_event(Ecto.UUID.generate(), event.id))
+    end
+  end
+
+  describe "moderation" do
+    setup do
+      event = event_fixture()
+      presentation = Claper.PresentationsFixtures.presentation_file_fixture(%{event: event})
+
+      state =
+        Claper.PresentationsFixtures.presentation_state_fixture(%{
+          presentation_file: presentation,
+          chat_enabled: true,
+          anonymous_chat_enabled: true,
+          moderation_enabled: true
+        })
+
+      Phoenix.PubSub.subscribe(Claper.PubSub, "event:#{event.uuid}")
+
+      %{event: event, state: state}
+    end
+
+    test "create_post/2 holds the post and broadcasts it as pending", %{event: event} do
+      assert {:ok, post} = Posts.create_post(event, %{body: "Held question?", position: 0})
+
+      refute Repo.get!(Post, post.id).approved
+      assert_receive {:post_pending, %Post{id: id}}
+      assert id == post.id
+      refute_receive {:post_created, _}
+    end
+
+    test "a pending post is absent from every list until it is approved", %{event: event} do
+      {:ok, post} = Posts.create_post(event, %{body: "Held question?", position: 0})
+      {:ok, pinned} = Posts.create_post(event, %{body: "Held pinned?", position: 0, pinned: true})
+
+      assert_hidden_from_lists(post)
+      assert_hidden_from_lists(pinned)
+      assert Enum.map(Posts.list_pending_posts(event.uuid), & &1.id) == [post.id, pinned.id]
+
+      assert {:ok, approved} = Posts.approve_post(post)
+      assert approved.approved
+      assert_receive {:post_created, %Post{id: id}}
+      assert id == post.id
+
+      assert Enum.map(Posts.list_posts(event.uuid), & &1.id) == [post.id]
+      assert Enum.map(Posts.list_questions(event.uuid), & &1.id) == [post.id]
+      assert Enum.map(Posts.list_unpinned_posts(event.uuid), & &1.id) == [post.id]
+      assert Posts.list_pinned_posts(event.uuid) == []
+      assert Enum.map(Posts.list_pending_posts(event.uuid), & &1.id) == [pinned.id]
+
+      assert {:ok, _} = Posts.approve_post(pinned)
+      assert Enum.map(Posts.list_pinned_posts(event.uuid), & &1.id) == [pinned.id]
+    end
+
+    test "reject_post/1 keeps the row with deleted_at and hides it", %{event: event} do
+      {:ok, post} = Posts.create_post(event, %{body: "Rejected question?", position: 0})
+
+      assert {:ok, rejected} = Posts.reject_post(post)
+      assert_receive {:post_deleted, %Post{id: id}}
+      assert id == post.id
+      assert rejected.deleted_at
+
+      stored = Repo.get!(Post, post.id)
+      assert stored.deleted_at
+      refute stored.approved
+      assert_hidden_from_lists(post)
+      assert Posts.list_pending_posts(event.uuid) == []
+
+      assert {:error, %Ecto.Changeset{}} = Posts.approve_post(rejected)
+      refute_receive {:post_created, _}
+      refute Repo.get!(Post, post.id).approved
+    end
+
+    test "an approval whose row was deleted underneath does not approve or broadcast", %{
+      event: event
+    } do
+      {:ok, post} = Posts.create_post(event, %{body: "Deleted underneath?", position: 0})
+      assert_receive {:post_pending, _}
+
+      {:ok, _} = Posts.delete_post(post)
+      assert_receive {:post_deleted, %Post{}}
+
+      assert {:error, _} = Posts.approve_post(post)
+      refute_receive {:post_created, _}
+
+      stored = Repo.get!(Post, post.id)
+      refute stored.approved
+      assert stored.deleted_at
+    end
+
+    test "a second approve of an already approved post does not approve or broadcast twice", %{
+      event: event
+    } do
+      {:ok, post} = Posts.create_post(event, %{body: "Approve twice?", position: 0})
+      assert_receive {:post_pending, _}
+
+      assert {:ok, _} = Posts.approve_post(post)
+      assert_receive {:post_created, _}
+
+      assert {:error, _} = Posts.approve_post(post)
+      refute_receive {:post_created, _}
+    end
+
+    test "get_post_for_event/3 returns nil for a soft-deleted post", %{event: event} do
+      {:ok, post} = Posts.create_post(event, %{body: "Find me deleted?", position: 0})
+      assert_receive {:post_pending, _}
+      assert %Post{} = Posts.get_post_for_event(post.uuid, event.id)
+
+      {:ok, _} = Posts.delete_post(post)
+      assert_receive {:post_deleted, _}
+
+      assert is_nil(Posts.get_post_for_event(post.uuid, event.id))
+    end
+
+    test "a second delete of an already deleted post is a no-op", %{event: event} do
+      {:ok, post} = Posts.create_post(event, %{body: "Delete twice?", position: 0})
+      assert_receive {:post_pending, _}
+
+      assert {:ok, first} = Posts.delete_post(post)
+      assert_receive {:post_deleted, %Post{id: id}}
+      assert id == post.id
+      refute is_nil(first.deleted_at)
+
+      # `post` is the stale struct a caller loaded before this delete.
+      assert {:ok, second} = Posts.delete_post(post)
+      assert second.deleted_at == first.deleted_at
+      refute_receive {:post_deleted, _}
+      assert Repo.get!(Post, post.id).deleted_at == first.deleted_at
+    end
+
+    test "moderator delete of an approved post keeps the row and hides it", %{
+      event: event,
+      state: state
+    } do
+      {:ok, _} =
+        Claper.Presentations.update_presentation_state(state, %{moderation_enabled: false})
+
+      {:ok, post} = Posts.create_post(event, %{body: "Published?", position: 0, pinned: true})
+      assert_receive {:post_created, _}
+      assert [_] = Posts.list_posts(event.uuid)
+
+      assert {:ok, _} = Posts.delete_post(post)
+
+      assert Repo.get!(Post, post.id).deleted_at
+      assert_hidden_from_lists(post)
+    end
+
+    test "attendee posts cannot forge approval while moderation is on", %{event: event} do
+      user = user_fixture()
+
+      assert {:ok, post} =
+               Posts.create_attendee_post(event, {:user, user, "Name"}, %{
+                 "body" => "Let me through?",
+                 "approved" => "true",
+                 "deleted_at" => nil
+               })
+
+      refute Repo.get!(Post, post.id).approved
+      assert_receive {:post_pending, _}
+      refute_receive {:post_created, _}
+      assert_hidden_from_lists(post)
+    end
+
+    test "attendee posts publish immediately when moderation is off", %{
+      event: event,
+      state: state
+    } do
+      {:ok, _} =
+        Claper.Presentations.update_presentation_state(state, %{moderation_enabled: false})
+
+      assert {:ok, post} =
+               Posts.create_attendee_post(event, {:attendee, "attendee-1", nil}, %{
+                 "body" => "Straight through"
+               })
+
+      assert Repo.get!(Post, post.id).approved
+      assert_receive {:post_created, _}
+      assert [_] = Posts.list_posts(event.uuid)
+    end
+
+    test "the event host skips moderation" do
+      host = user_fixture()
+      event = moderated_event_fixture(%{user: host})
+
+      assert {:ok, post} =
+               Posts.create_attendee_post(event, {:user, host, "Host"}, %{"body" => "Welcome"})
+
+      assert_published(event, post)
+    end
+
+    test "a facilitator of the event skips moderation", %{event: event} do
+      facilitator = user_fixture()
+      activity_leader_fixture(%{event: event, user: facilitator})
+
+      assert {:ok, post} =
+               Posts.create_attendee_post(event, {:user, facilitator, "Facilitator"}, %{
+                 "body" => "Next slide"
+               })
+
+      assert_published(event, post)
+    end
+
+    test "a facilitator of another event is held", %{event: event} do
+      facilitator = user_fixture()
+      other_event = event_fixture()
+      activity_leader_fixture(%{event: other_event, user: facilitator})
+
+      assert {:ok, post} =
+               Posts.create_attendee_post(event, {:user, facilitator, "Elsewhere"}, %{
+                 "body" => "Wrong event?"
+               })
+
+      refute Repo.get!(Post, post.id).approved
+      assert_receive {:post_pending, _}
+      refute_receive {:post_created, _}
+      assert_hidden_from_lists(post)
+      assert Enum.map(Posts.list_pending_posts(event.uuid), & &1.id) == [post.id]
+    end
+
+    test "a signed-in participant not leading the event is held", %{event: event} do
+      participant = user_fixture()
+
+      assert {:ok, post} =
+               Posts.create_attendee_post(event, {:user, participant, "Participant"}, %{
+                 "body" => "Held question?"
+               })
+
+      refute Repo.get!(Post, post.id).approved
+      assert_receive {:post_pending, _}
+      refute_receive {:post_created, _}
+      assert_hidden_from_lists(post)
+      assert Enum.map(Posts.list_pending_posts(event.uuid), & &1.id) == [post.id]
+    end
+  end
+
+  defp moderated_event_fixture(attrs) do
+    event = event_fixture(attrs)
+    presentation = Claper.PresentationsFixtures.presentation_file_fixture(%{event: event})
+
+    Claper.PresentationsFixtures.presentation_state_fixture(%{
+      presentation_file: presentation,
+      chat_enabled: true,
+      moderation_enabled: true
+    })
+
+    Phoenix.PubSub.subscribe(Claper.PubSub, "event:#{event.uuid}")
+    event
+  end
+
+  defp assert_published(event, %Post{} = post) do
+    assert Repo.get!(Post, post.id).approved
+    assert_receive {:post_created, %Post{id: id}}
+    assert id == post.id
+    refute_receive {:post_pending, _}
+    assert Enum.map(Posts.list_posts(event.uuid), & &1.id) == [post.id]
+    assert Posts.list_pending_posts(event.uuid) == []
+  end
+
+  defp assert_hidden_from_lists(%Post{} = post) do
+    event = Repo.preload(post, :event, force: true).event
+
+    for posts <- [
+          Posts.list_posts(event.uuid),
+          Posts.list_questions(event.uuid),
+          Posts.list_pinned_posts(event.uuid),
+          Posts.list_unpinned_posts(event.uuid)
+        ] do
+      refute Enum.any?(posts, &(&1.id == post.id))
     end
   end
 

@@ -12,6 +12,12 @@ defmodule ClaperWeb.EventLiveTest do
     params |> Map.put(:presentation_file, presentation_file)
   end
 
+  defp moderation_state(presentation_file) do
+    Claper.Repo.get_by!(Claper.Presentations.PresentationState,
+      presentation_file_id: presentation_file.id
+    )
+  end
+
   defp add_facilitator(index_live) do
     index_live
     |> element(~s(button[phx-click="add-leader"]))
@@ -564,6 +570,98 @@ defmodule ClaperWeb.EventLiveTest do
 
       assert Enum.map(Claper.Posts.get_post!(post.uuid).replies, & &1.uuid) == [second_reply.uuid]
       refute has_element?(manage_live, "#reply-#{first_reply.uuid}")
+    end
+
+    test "lists pending messages separately and approves them live", %{
+      conn: conn,
+      presentation_file: presentation_file
+    } do
+      event = presentation_file.event
+
+      {:ok, manage_live, _html} = live(conn, ~p"/e/#{event.code}/manage")
+
+      assert has_element?(manage_live, ~s(button[phx-value-key="moderation_enabled"]))
+      render_click(manage_live, "checked", %{"key" => "moderation_enabled", "value" => true})
+
+      assert moderation_state(presentation_file).moderation_enabled
+
+      {:ok, post} =
+        Claper.Posts.create_attendee_post(event, {:attendee, "attendee-1", nil}, %{
+          "body" => "Please moderate me"
+        })
+
+      assert has_element?(manage_live, "#pending-post-count", "1 under review")
+      assert has_element?(manage_live, "#pending-post-list", "Please moderate me")
+      refute has_element?(manage_live, "#post-list", "Please moderate me")
+      assert render(manage_live) =~ "Messages (0)"
+
+      manage_live
+      |> element(~s(#pending-post-list button[phx-click="approve"][phx-value-id="#{post.uuid}"]))
+      |> render_click()
+
+      assert Claper.Posts.get_post!(post.uuid).approved
+      refute has_element?(manage_live, "#pending-post-count")
+      refute has_element?(manage_live, "#pending-post-list")
+      assert has_element?(manage_live, "#post-list", "Please moderate me")
+      assert render(manage_live) =~ "Messages (1)"
+    end
+
+    test "rejecting a pending message keeps the row and clears the indicator", %{
+      conn: conn,
+      presentation_file: presentation_file
+    } do
+      event = presentation_file.event
+      state = moderation_state(presentation_file)
+
+      {:ok, _} =
+        Claper.Presentations.update_presentation_state(state, %{moderation_enabled: true})
+
+      {:ok, post} =
+        Claper.Posts.create_attendee_post(event, {:attendee, "attendee-1", nil}, %{
+          "body" => "Reject me"
+        })
+
+      {:ok, manage_live, _html} = live(conn, ~p"/e/#{event.code}/manage")
+      assert has_element?(manage_live, "#pending-post-count", "1 under review")
+
+      manage_live
+      |> element(~s(#pending-post-list button[phx-click="delete"][phx-value-id="#{post.uuid}"]))
+      |> render_click()
+
+      assert Claper.Posts.get_post!(post.uuid).deleted_at
+      refute has_element?(manage_live, "#pending-post-count")
+      assert render(manage_live) =~ "Messages (0)"
+    end
+
+    test "a second delete of the same message does not decrement the count twice", %{
+      conn: conn,
+      presentation_file: presentation_file
+    } do
+      event = presentation_file.event
+      state = moderation_state(presentation_file)
+
+      {:ok, _} =
+        Claper.Presentations.update_presentation_state(state, %{moderation_enabled: true})
+
+      {:ok, post} =
+        Claper.Posts.create_attendee_post(event, {:attendee, "attendee-1", nil}, %{
+          "body" => "Delete me twice"
+        })
+
+      {:ok, manage_live, _html} = live(conn, ~p"/e/#{event.code}/manage")
+
+      manage_live
+      |> element(~s(#pending-post-list button[phx-click="approve"][phx-value-id="#{post.uuid}"]))
+      |> render_click()
+
+      assert render(manage_live) =~ "Messages (1)"
+
+      render_click(manage_live, "delete", %{"id" => post.uuid})
+      assert render(manage_live) =~ "Messages (0)"
+
+      render_click(manage_live, "delete", %{"id" => post.uuid})
+      assert render(manage_live) =~ "Messages (0)"
+      refute render(manage_live) =~ "Messages (-1)"
     end
 
     test "flashes an error instead of silently dropping a blank reply", %{

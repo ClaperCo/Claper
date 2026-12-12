@@ -41,6 +41,13 @@ defmodule ClaperWeb.EventLive.ManageAudienceResponsesComponent do
             class={"px-3 py-1.5 rounded-full text-sm font-medium transition-colors #{if @list_tab == :posts, do: "bg-secondary-500 text-white", else: "text-gray-600 hover:bg-gray-100"}"}
           >
             {gettext("Messages")} ({@post_count})
+            <span
+              :if={@pending_post_count > 0}
+              id="pending-post-count"
+              class="ml-1 inline-flex items-center rounded-full bg-supporting-yellow-200 px-2 text-[10px] font-bold text-supporting-yellow-900"
+            >
+              {gettext("%{count} under review", count: @pending_post_count)}
+            </span>
           </button>
         </li>
         <li>
@@ -76,7 +83,21 @@ defmodule ClaperWeb.EventLive.ManageAudienceResponsesComponent do
       <div class="flex-1 overflow-y-auto overflow-x-hidden">
         <%= if @list_tab == :posts do %>
           <div
-            :if={@post_count == 0}
+            :if={@pending_post_count > 0}
+            id="pending-post-list"
+            class="p-2 space-y-3 border-b border-dashed border-gray-300"
+            phx-update="stream"
+          >
+            <.live_component
+              :for={{id, post} <- @streams.pending_posts}
+              module={ClaperWeb.EventLive.ManageablePostComponent}
+              id={id}
+              event={@event}
+              post={post}
+            />
+          </div>
+          <div
+            :if={@post_count == 0 && @pending_post_count == 0}
             class="h-full flex flex-col items-center justify-center text-gray-400 py-8"
           >
             <svg

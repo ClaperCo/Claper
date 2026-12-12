@@ -9,6 +9,7 @@ defmodule Claper.Presentations.PresentationState do
           poll_visible: boolean() | nil,
           join_screen_visible: boolean() | nil,
           chat_enabled: boolean() | nil,
+          moderation_enabled: boolean(),
           anonymous_chat_enabled: boolean() | nil,
           message_reaction_enabled: boolean() | nil,
           banned: [String.t()] | nil,
@@ -25,6 +26,7 @@ defmodule Claper.Presentations.PresentationState do
     field :poll_visible, :boolean
     field :join_screen_visible, :boolean
     field :chat_enabled, :boolean
+    field :moderation_enabled, :boolean, default: false
     field :anonymous_chat_enabled, :boolean
     field :message_reaction_enabled, :boolean, default: true
     field :banned, {:array, :string}, default: []
@@ -47,6 +49,7 @@ defmodule Claper.Presentations.PresentationState do
       :banned,
       :presentation_file_id,
       :chat_enabled,
+      :moderation_enabled,
       :anonymous_chat_enabled,
       :show_only_pinned,
       :show_attendee_count,

@@ -105,16 +105,24 @@ defmodule ClaperWeb.EventLive.Presenter do
 
   @impl true
   def handle_info({:post_created, post}, socket) do
-    {:noreply,
-     socket
-     |> update(:posts, fn posts -> posts ++ [post] end)}
+    if Claper.Posts.published?(post) do
+      {:noreply,
+       socket
+       |> update(:posts, fn posts -> posts ++ [post] end)}
+    else
+      {:noreply, socket}
+    end
   end
 
   @impl true
   def handle_info({:post_pinned, post}, socket) do
-    {:noreply,
-     socket
-     |> update(:pinned_posts, fn pinned_posts -> pinned_posts ++ [post] end)}
+    if Claper.Posts.published?(post) do
+      {:noreply,
+       socket
+       |> update(:pinned_posts, fn pinned_posts -> pinned_posts ++ [post] end)}
+    else
+      {:noreply, socket}
+    end
   end
 
   @impl true

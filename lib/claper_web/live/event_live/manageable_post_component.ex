@@ -10,6 +10,7 @@ defmodule ClaperWeb.EventLive.ManageablePostComponent do
     assigns =
       assigns
       |> assign_new(:readonly, fn -> false end)
+      |> assign(:pending, assigns.post.approved == false)
       |> assign(:avatar_color, avatar_color(assigns.post))
       |> assign(:avatar_emoji, avatar_emoji(assigns.post))
 
@@ -34,13 +35,44 @@ defmodule ClaperWeb.EventLive.ManageablePostComponent do
           <p :if={@post.name} class="font-bold text-xs text-gray-700 truncate">
             {@post.name}
           </p>
+          <span
+            :if={@pending}
+            class="inline-flex items-center gap-1 rounded-full bg-supporting-yellow-200 px-2 py-0.5 text-[10px] font-bold uppercase text-supporting-yellow-900"
+          >
+            <ClaperWeb.Icons.clock /> {gettext("Under review")}
+          </span>
           
     <!-- Actions (visible on hover) -->
           <div
             :if={!@readonly}
             class="relative z-20 ml-auto flex items-center divide-x divide-gray-200 border border-gray-200 rounded-lg opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity shrink-0"
           >
-            <div class="tooltip tooltip-bottom" data-tip={gettext("Reply")}>
+            <div :if={@pending} class="tooltip tooltip-bottom" data-tip={gettext("Approve")}>
+              <button
+                class="flex items-center justify-center w-8 h-6"
+                aria-label={gettext("Approve")}
+                phx-click="approve"
+                phx-value-id={@post.uuid}
+                phx-value-event_id={@event.uuid}
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="24"
+                  height="24"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="icon icon-tabler icons-tabler-outline icon-tabler-check size-4 text-success"
+                >
+                  <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+                  <path d="M5 12l5 5l10 -10" />
+                </svg>
+              </button>
+            </div>
+            <div :if={!@pending} class="tooltip tooltip-bottom" data-tip={gettext("Reply")}>
               <button
                 type="button"
                 class="flex items-center justify-center w-8 h-6"
@@ -70,6 +102,7 @@ defmodule ClaperWeb.EventLive.ManageablePostComponent do
               </button>
             </div>
             <div
+              :if={!@pending}
               class="tooltip tooltip-bottom"
               data-tip={if @post.pinned, do: gettext("Unpin"), else: gettext("Pin")}
             >
@@ -320,7 +353,7 @@ defmodule ClaperWeb.EventLive.ManageablePostComponent do
         </div>
 
         <form
-          :if={!@readonly}
+          :if={!@readonly && !@pending}
           id={"reply-form-#{@post.uuid}"}
           phx-submit={JS.push("reply") |> JS.hide(to: "#reply-form-#{@post.uuid}")}
           phx-value-id={@post.uuid}
