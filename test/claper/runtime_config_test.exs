@@ -40,7 +40,7 @@ defmodule Claper.RuntimeConfigTest do
   test "password login stays enabled by default" do
     oidc = read_oidc_config()
     assert oidc[:enabled]
-    refute oidc[:disable_password_login_requested]
+    refute oidc[:disable_password_login]
   end
 
   test "provider email verification is only trusted when explicitly enabled" do
@@ -65,7 +65,7 @@ defmodule Claper.RuntimeConfigTest do
     assert capture_io(:stderr, fn ->
              oidc = read_oidc_config()
              assert oidc[:enabled]
-             assert oidc[:disable_password_login_requested]
+             assert oidc[:disable_password_login]
            end) == ""
   end
 
@@ -81,7 +81,7 @@ defmodule Claper.RuntimeConfigTest do
         capture_io(:stderr, fn ->
           oidc = read_oidc_config()
           refute oidc[:enabled]
-          assert oidc[:disable_password_login_requested]
+          assert oidc[:disable_password_login]
         end)
 
       assert warning =~ "no OIDC provider is configured in the environment"
@@ -100,7 +100,7 @@ defmodule Claper.RuntimeConfigTest do
       capture_io(:stderr, fn ->
         oidc = read_oidc_config()
         refute oidc[:enabled]
-        assert oidc[:disable_password_login_requested]
+        assert oidc[:disable_password_login]
       end)
 
     assert warning =~ "no OIDC provider is configured in the environment"

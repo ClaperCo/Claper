@@ -103,7 +103,7 @@ defmodule Claper.Accounts.OidcMultiProviderTest do
       Application.put_env(
         :claper,
         :oidc,
-        Keyword.put(original, :disable_password_login_requested, true)
+        Keyword.put(original, :disable_password_login, true)
       )
 
       refute Oidc.password_login_disabled?()

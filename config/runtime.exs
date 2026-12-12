@@ -168,16 +168,16 @@ oidc_enabled =
     is_binary(value) and String.trim(value) != ""
   end)
 
-# Raw administrator intent. The effective value is decided at startup by
-# Claper.Accounts.Oidc.password_login_disabled?/0, which also requires at least
-# one reachable provider (from the database or from the environment) --
-# otherwise DISABLE_PASSWORD_LOGIN alone would lock everybody out, including
-# the seeded default admin.
-disable_password_login_requested =
+# Raw administrator intent only. Do not read this key directly: the effective
+# decision must always go through Claper.Accounts.Oidc.password_login_disabled?/0,
+# which additionally requires at least one reachable provider (from the database
+# or from the environment). Otherwise DISABLE_PASSWORD_LOGIN alone would lock
+# everybody out, including the seeded default admin.
+disable_password_login =
   get_var_from_path_or_env(config_dir, "DISABLE_PASSWORD_LOGIN", "false")
   |> String.to_existing_atom()
 
-if disable_password_login_requested and not oidc_enabled do
+if disable_password_login and not oidc_enabled do
   IO.warn(
     "DISABLE_PASSWORD_LOGIN=true but no OIDC provider is configured in the environment " <>
       "(OIDC_CLIENT_ID / OIDC_CLIENT_SECRET are missing or blank). " <>
@@ -232,7 +232,7 @@ config :claper, :oidc,
   logo_url: oidc_logo_url,
   property_mappings: oidc_property_mappings,
   auto_redirect_login: oidc_auto_redirect_login,
-  disable_password_login_requested: disable_password_login_requested,
+  disable_password_login: disable_password_login,
   trust_email_verified: oidc_trust_email_verified
 
 if config_env() != :test do

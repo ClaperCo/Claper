@@ -15,7 +15,7 @@ defmodule ClaperWeb.UserRegistrationControllerTest do
     Application.put_env(
       :claper,
       :oidc,
-      Keyword.put(oidc, :disable_password_login_requested, false)
+      Keyword.put(oidc, :disable_password_login, false)
     )
 
     on_exit(fn ->
@@ -183,7 +183,7 @@ defmodule ClaperWeb.UserRegistrationControllerTest do
           :oidc,
           Keyword.merge(Application.get_env(:claper, :oidc),
             enabled: true,
-            disable_password_login_requested: unquote(password_login_disabled)
+            disable_password_login: unquote(password_login_disabled)
           )
         )
 

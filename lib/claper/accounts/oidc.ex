@@ -159,8 +159,12 @@ defmodule Claper.Accounts.Oidc do
     requested?() and any_provider_enabled?()
   end
 
+  # Raw administrator intent only (DISABLE_PASSWORD_LOGIN). Do not read this
+  # config key directly: callers must go through `password_login_disabled?/0`,
+  # which additionally requires at least one reachable provider, from the
+  # database or from the environment.
   defp requested? do
-    Application.get_env(:claper, :oidc)[:disable_password_login_requested] == true
+    Application.get_env(:claper, :oidc)[:disable_password_login] == true
   end
 
   @doc """

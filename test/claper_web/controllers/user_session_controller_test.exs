@@ -35,7 +35,7 @@ defmodule ClaperWeb.UserSessionControllerTest do
           enabled: true,
           client_id: "test-client",
           client_secret: "test-secret",
-          disable_password_login_requested: true
+          disable_password_login: true
         )
       )
 
@@ -57,7 +57,7 @@ defmodule ClaperWeb.UserSessionControllerTest do
           enabled: false,
           client_id: nil,
           client_secret: nil,
-          disable_password_login_requested: false
+          disable_password_login: false
         )
       )
 
@@ -82,7 +82,7 @@ defmodule ClaperWeb.UserSessionControllerTest do
           enabled: true,
           client_id: "test-client",
           client_secret: "test-secret",
-          disable_password_login_requested: true
+          disable_password_login: true
         )
       )
 
