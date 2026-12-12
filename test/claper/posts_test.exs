@@ -436,6 +436,66 @@ defmodule Claper.PostsTest do
       assert_receive {:post_created, _}
       assert [_] = Posts.list_posts(event.uuid)
     end
+
+    test "the event host skips moderation" do
+      host = user_fixture()
+      event = moderated_event_fixture(%{user: host})
+
+      assert {:ok, post} =
+               Posts.create_attendee_post(event, {:user, host, "Host"}, %{"body" => "Welcome"})
+
+      assert_published(event, post)
+    end
+
+    test "a facilitator of the event skips moderation", %{event: event} do
+      facilitator = user_fixture()
+      activity_leader_fixture(%{event: event, user: facilitator})
+
+      assert {:ok, post} =
+               Posts.create_attendee_post(event, {:user, facilitator, "Facilitator"}, %{
+                 "body" => "Next slide"
+               })
+
+      assert_published(event, post)
+    end
+
+    test "a signed-in participant not leading the event is held", %{event: event} do
+      participant = user_fixture()
+
+      assert {:ok, post} =
+               Posts.create_attendee_post(event, {:user, participant, "Participant"}, %{
+                 "body" => "Held question?"
+               })
+
+      refute Repo.get!(Post, post.id).approved
+      assert_receive {:post_pending, _}
+      refute_receive {:post_created, _}
+      assert_hidden_from_lists(post)
+      assert Enum.map(Posts.list_pending_posts(event.uuid), & &1.id) == [post.id]
+    end
+  end
+
+  defp moderated_event_fixture(attrs) do
+    event = event_fixture(attrs)
+    presentation = Claper.PresentationsFixtures.presentation_file_fixture(%{event: event})
+
+    Claper.PresentationsFixtures.presentation_state_fixture(%{
+      presentation_file: presentation,
+      chat_enabled: true,
+      moderation_enabled: true
+    })
+
+    Phoenix.PubSub.subscribe(Claper.PubSub, "event:#{event.uuid}")
+    event
+  end
+
+  defp assert_published(event, %Post{} = post) do
+    assert Repo.get!(Post, post.id).approved
+    assert_receive {:post_created, %Post{id: id}}
+    assert id == post.id
+    refute_receive {:post_pending, _}
+    assert Enum.map(Posts.list_posts(event.uuid), & &1.id) == [post.id]
+    assert Posts.list_pending_posts(event.uuid) == []
   end
 
   defp assert_hidden_from_lists(%Post{} = post) do

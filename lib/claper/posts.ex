@@ -208,7 +208,9 @@ defmodule Claper.Posts do
   The actor carries the session user or attendee identifier and the server-held
   nickname. Attribution, slide position, and chat permissions are never taken
   from submitted attributes. Moderation fields remain available only through
-  the trusted post creation and update paths.
+  the trusted post creation and update paths. When moderation is on, messages
+  from the event host and the event's facilitators are published without going
+  through the queue.
   """
   def create_attendee_post(event, actor, attrs) do
     state = get_presentation_state(event)
@@ -221,7 +223,7 @@ defmodule Claper.Posts do
         Map.merge(author_attrs, %{
           event: event,
           position: state.position,
-          approved: not moderation_enabled?(state)
+          approved: not moderation_enabled?(state) or moderates_event?(event, actor)
         })
       )
       |> Post.attendee_changeset(attrs)
@@ -517,6 +519,12 @@ defmodule Claper.Posts do
   end
 
   defp post_author_attrs(_actor), do: {:error, :forbidden}
+
+  defp moderates_event?(event, {:user, %Claper.Accounts.User{} = user, _name}) do
+    event.user_id == user.id || Claper.Events.led_by?(user.email, event)
+  end
+
+  defp moderates_event?(_event, _actor), do: false
 
   defp attendee_chat_allowed(state, name) do
     cond do
