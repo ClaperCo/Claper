@@ -138,3 +138,84 @@
     </form>
   </div>
 </div>
+
+<div class="card bg-base-100 shadow-xl mt-8">
+  <div class="card-body min-w-0 p-5 sm:p-8">
+    <h2 class="card-title">{gettext("Authentication Settings")}</h2>
+    <form id="authentication-settings-form" phx-submit="save_authentication" class="min-w-0">
+      <div class="form-control mb-6 min-w-0">
+        <label class="label w-full min-w-0 cursor-pointer items-start justify-start gap-3 sm:gap-4">
+          <input type="hidden" name="disable_password_login" value="false" />
+          <input
+            id="disable-password-login"
+            type="checkbox"
+            name="disable_password_login"
+            value="true"
+            class="toggle toggle-primary shrink-0"
+            checked={@disable_password_login}
+          />
+          <div class="min-w-0 flex-1">
+            <span class="label-text block w-full whitespace-normal break-words font-medium">
+              {gettext("Disable password login")}
+            </span>
+            <p class="block w-full whitespace-normal break-words text-xs text-base-content/60">
+              {gettext(
+                "Users can only log in with an OIDC provider. Password registration is blocked too."
+              )}
+            </p>
+            <p
+              :if={@disable_password_login and not @password_login_disabled}
+              class="block w-full whitespace-normal break-words text-xs text-warning"
+            >
+              {gettext(
+                "Password login stays enabled: no OIDC provider is active in the database and OIDC is not enabled from the environment."
+              )}
+            </p>
+            <p
+              :if={not @disable_password_login_stored}
+              class="block w-full whitespace-normal break-words text-xs text-base-content/60"
+            >
+              {gettext(
+                "This value currently comes from the environment. Saving stores it in the database."
+              )}
+            </p>
+          </div>
+        </label>
+      </div>
+      <div class="form-control mb-6 min-w-0">
+        <label class="label w-full min-w-0 cursor-pointer items-start justify-start gap-3 sm:gap-4">
+          <input type="hidden" name="enable_account_creation" value="false" />
+          <input
+            id="enable-account-creation"
+            type="checkbox"
+            name="enable_account_creation"
+            value="true"
+            class="toggle toggle-primary shrink-0"
+            checked={@enable_account_creation}
+          />
+          <div class="min-w-0 flex-1">
+            <span class="label-text block w-full whitespace-normal break-words font-medium">
+              {gettext("Enable account creation")}
+            </span>
+            <p class="block w-full whitespace-normal break-words text-xs text-base-content/60">
+              {gettext("When disabled, new users cannot register with an email and a password.")}
+            </p>
+            <p
+              :if={not @enable_account_creation_stored}
+              class="block w-full whitespace-normal break-words text-xs text-base-content/60"
+            >
+              {gettext(
+                "This value currently comes from the environment. Saving stores it in the database."
+              )}
+            </p>
+          </div>
+        </label>
+      </div>
+      <div class="card-actions justify-stretch sm:justify-end">
+        <button type="submit" class="btn btn-primary w-full sm:w-auto">
+          {gettext("Save settings")}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>

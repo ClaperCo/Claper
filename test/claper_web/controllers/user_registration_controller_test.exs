@@ -4,6 +4,16 @@ defmodule ClaperWeb.UserRegistrationControllerTest do
   import Claper.AccountsFixtures
 
   alias Claper.Accounts
+  alias Claper.Accounts.Oidc
+  alias Claper.Settings
+
+  @provider %{
+    name: "Google",
+    issuer: "https://issuer.invalid",
+    client_id: "client-id",
+    client_secret: "client-secret",
+    redirect_uri: "http://localhost:4000/users/auth/google/callback"
+  }
 
   setup do
     enable_account_creation = Application.get_env(:claper, :enable_account_creation)
@@ -301,6 +311,46 @@ defmodule ClaperWeb.UserRegistrationControllerTest do
       assert user.first_name == "Jane"
       assert user.last_name == "Doe"
       refute user.confirmed_at
+    end
+  end
+
+  describe "GET /users/register with stored authentication settings" do
+    test "is blocked when the stored enable_account_creation row is false", %{conn: conn} do
+      Application.put_env(:claper, :enable_account_creation, true)
+      {:ok, _} = Settings.set("enable_account_creation", "false")
+
+      conn = get(conn, ~p"/users/register")
+
+      assert redirected_to(conn) == "/"
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "Account creation is disabled"
+    end
+
+    test "is blocked when stored rows disable password login and a provider is active", %{
+      conn: conn
+    } do
+      Application.put_env(:claper, :enable_account_creation, false)
+      {:ok, _} = Settings.set("enable_account_creation", "true")
+      {:ok, _} = Settings.set("disable_password_login", "true")
+      {:ok, _provider} = Oidc.create_provider(@provider)
+
+      conn = get(conn, ~p"/users/register")
+
+      assert redirected_to(conn) == "/"
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "Account creation is disabled"
+    end
+
+    test "renders when stored rows disable password login but no provider is enabled", %{
+      conn: conn
+    } do
+      oidc = Application.get_env(:claper, :oidc)
+      Application.put_env(:claper, :oidc, Keyword.put(oidc, :enabled, false))
+      Application.put_env(:claper, :enable_account_creation, false)
+      {:ok, _} = Settings.set("enable_account_creation", "true")
+      {:ok, _} = Settings.set("disable_password_login", "true")
+
+      conn = get(conn, ~p"/users/register")
+
+      assert html_response(conn, 200) =~ "action=\"/users/register\""
     end
   end
 end

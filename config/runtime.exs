@@ -65,6 +65,11 @@ end
 
 max_file_size = get_int_from_path_or_env(config_dir, "MAX_FILE_SIZE_MB", 15)
 
+# Fallback only: the effective value is Claper.Settings.enable_account_creation?/0.
+# This environment value applies while no `enable_account_creation` row exists in
+# `global_configs`; Claper.Settings.seed_defaults/0 records it there at boot. Once
+# the row exists the database wins, and the administrator changes the value from
+# /admin/settings.
 enable_account_creation =
   get_var_from_path_or_env(config_dir, "ENABLE_ACCOUNT_CREATION", "true")
   |> String.to_existing_atom()
@@ -168,12 +173,16 @@ oidc_enabled =
     is_binary(value) and String.trim(value) != ""
   end)
 
-# Raw administrator intent only. Do not read this key directly: the effective
-# decision must always go through Claper.Accounts.Oidc.password_login_disabled?/0,
-# which additionally requires Claper.Accounts.Oidc.any_provider_enabled?/0: at
-# least one provider with `active == true` in the database, or `enabled: true` in
-# the `:oidc` environment configuration. Otherwise DISABLE_PASSWORD_LOGIN alone
-# would lock everybody out, including the seeded default admin.
+# Fallback only for the raw administrator intent: this environment value applies
+# while no `disable_password_login` row exists in `global_configs`;
+# Claper.Settings.seed_defaults/0 records it there at boot. Once the row exists the
+# database wins, and the administrator changes the value from /admin/settings.
+# Do not read this key directly: the effective decision must always go through
+# Claper.Accounts.Oidc.password_login_disabled?/0, which additionally requires
+# Claper.Accounts.Oidc.any_provider_enabled?/0: at least one provider with
+# `active == true` in the database, or `enabled: true` in the `:oidc` environment
+# configuration. Otherwise the flag alone would lock everybody out, including the
+# seeded default admin.
 disable_password_login =
   get_var_from_path_or_env(config_dir, "DISABLE_PASSWORD_LOGIN", "false")
   |> String.to_existing_atom()

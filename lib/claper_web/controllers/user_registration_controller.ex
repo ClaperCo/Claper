@@ -53,11 +53,12 @@ defmodule ClaperWeb.UserRegistrationController do
     end
   end
 
-  # Registering a new local password account is pointless once password login
-  # itself is disabled (OIDC-only), so that flag blocks account creation too,
-  # regardless of ENABLE_ACCOUNT_CREATION.
+  # The account creation switch is stored in the database (`enable_account_creation`,
+  # with ENABLE_ACCOUNT_CREATION as fallback while no row exists). Registering a new
+  # local password account is pointless once password login itself is disabled
+  # (OIDC-only), so that flag blocks account creation too, whatever the switch says.
   defp account_creation_allowed? do
-    Application.get_env(:claper, :enable_account_creation) and
+    Claper.Settings.enable_account_creation?() and
       !Claper.Accounts.Oidc.password_login_disabled?()
   end
 

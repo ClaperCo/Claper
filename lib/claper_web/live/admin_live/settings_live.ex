@@ -68,6 +68,26 @@ defmodule ClaperWeb.AdminLive.SettingsLive do
   end
 
   @impl true
+  def handle_event("save_authentication", params, socket) do
+    disable_password_login =
+      if params["disable_password_login"] == "true", do: "true", else: "false"
+
+    enable_account_creation =
+      if params["enable_account_creation"] == "true", do: "true", else: "false"
+
+    with true <- admin?(socket),
+         {:ok, _} <- Settings.set("disable_password_login", disable_password_login),
+         {:ok, _} <- Settings.set("enable_account_creation", enable_account_creation) do
+      {:noreply,
+       socket
+       |> put_flash(:info, gettext("Settings saved successfully"))
+       |> load_settings()}
+    else
+      _ -> {:noreply, put_flash(socket, :error, gettext("Unable to save settings."))}
+    end
+  end
+
+  @impl true
   def handle_event("toggle_transcription", params, socket) do
     {:noreply, assign(socket, :transcription_enabled, params["value"] == "true")}
   end
@@ -85,6 +105,11 @@ defmodule ClaperWeb.AdminLive.SettingsLive do
   defp load_settings(socket) do
     socket
     |> assign(:lti_enabled, Settings.lti_enabled?())
+    |> assign(:disable_password_login, Settings.disable_password_login?())
+    |> assign(:password_login_disabled, Claper.Accounts.Oidc.password_login_disabled?())
+    |> assign(:enable_account_creation, Settings.enable_account_creation?())
+    |> assign(:disable_password_login_stored, Settings.get("disable_password_login") != nil)
+    |> assign(:enable_account_creation_stored, Settings.get("enable_account_creation") != nil)
     |> assign(:transcription_enabled, Settings.get("transcription_enabled") == "true")
     |> assign(:api_key_configured, Settings.get_transcription_api_key() != nil)
     |> assign(:default_language, Settings.get("transcription_default_language"))

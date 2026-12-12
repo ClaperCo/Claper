@@ -153,26 +153,31 @@ defmodule Claper.Accounts.Oidc do
   end
 
   @doc """
-  True when the administrator asked for password login to be disabled
-  (`DISABLE_PASSWORD_LOGIN`) and `any_provider_enabled?/0` is true: at least one
-  provider with `active == true` in the database, or `enabled: true` in the
-  `:oidc` environment configuration.
+  True when the administrator asked for password login to be disabled and
+  `any_provider_enabled?/0` is true: at least one provider with
+  `active == true` in the database, or `enabled: true` in the `:oidc`
+  environment configuration.
 
-  `DISABLE_PASSWORD_LOGIN` alone is not enough: with no active provider in the
-  database and OIDC not enabled from the environment, nobody, including the
-  seeded default admin, could log in.
+  The request is `Claper.Settings.disable_password_login?/0`: the
+  `disable_password_login` database row when it exists, otherwise
+  `DISABLE_PASSWORD_LOGIN` as read by `config/runtime.exs`.
+
+  That request alone is not enough: with no active provider in the database
+  and OIDC not enabled from the environment, nobody, including the seeded
+  default admin, could log in.
   """
   def password_login_disabled? do
     requested?() and any_provider_enabled?()
   end
 
-  # Raw administrator intent only (DISABLE_PASSWORD_LOGIN). Do not read this
-  # config key directly: callers must go through `password_login_disabled?/0`,
+  # Raw administrator intent only: the `disable_password_login` database row when
+  # it exists, otherwise DISABLE_PASSWORD_LOGIN as read by `config/runtime.exs`.
+  # Do not read it directly: callers must go through `password_login_disabled?/0`,
   # which additionally requires `any_provider_enabled?/0`: at least one provider
   # with `active == true` in the database, or `enabled: true` in the `:oidc`
   # environment configuration.
   defp requested? do
-    Application.get_env(:claper, :oidc)[:disable_password_login] == true
+    Claper.Settings.disable_password_login?()
   end
 
   @doc """
