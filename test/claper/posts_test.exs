@@ -459,6 +459,23 @@ defmodule Claper.PostsTest do
       assert_published(event, post)
     end
 
+    test "a facilitator of another event is held", %{event: event} do
+      facilitator = user_fixture()
+      other_event = event_fixture()
+      activity_leader_fixture(%{event: other_event, user: facilitator})
+
+      assert {:ok, post} =
+               Posts.create_attendee_post(event, {:user, facilitator, "Elsewhere"}, %{
+                 "body" => "Wrong event?"
+               })
+
+      refute Repo.get!(Post, post.id).approved
+      assert_receive {:post_pending, _}
+      refute_receive {:post_created, _}
+      assert_hidden_from_lists(post)
+      assert Enum.map(Posts.list_pending_posts(event.uuid), & &1.id) == [post.id]
+    end
+
     test "a signed-in participant not leading the event is held", %{event: event} do
       participant = user_fixture()
 
