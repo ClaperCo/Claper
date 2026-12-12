@@ -40,7 +40,7 @@ defmodule Claper.RuntimeConfigTest do
   test "password login stays enabled by default" do
     oidc = read_oidc_config()
     assert oidc[:enabled]
-    refute oidc[:disable_password_login]
+    refute oidc[:disable_password_login_requested]
   end
 
   test "provider email verification is only trusted when explicitly enabled" do
@@ -65,7 +65,7 @@ defmodule Claper.RuntimeConfigTest do
     assert capture_io(:stderr, fn ->
              oidc = read_oidc_config()
              assert oidc[:enabled]
-             assert oidc[:disable_password_login]
+             assert oidc[:disable_password_login_requested]
            end) == ""
   end
 
@@ -81,11 +81,11 @@ defmodule Claper.RuntimeConfigTest do
         capture_io(:stderr, fn ->
           oidc = read_oidc_config()
           refute oidc[:enabled]
-          refute oidc[:disable_password_login]
+          assert oidc[:disable_password_login_requested]
         end)
 
-      assert warning =~ "DISABLE_PASSWORD_LOGIN=true has no effect"
-      assert warning =~ "Password login stays enabled."
+      assert warning =~ "no OIDC provider is configured in the environment"
+      assert warning =~ "stays enabled."
     end
   end
 
@@ -100,11 +100,11 @@ defmodule Claper.RuntimeConfigTest do
       capture_io(:stderr, fn ->
         oidc = read_oidc_config()
         refute oidc[:enabled]
-        refute oidc[:disable_password_login]
+        assert oidc[:disable_password_login_requested]
       end)
 
-    assert warning =~ "DISABLE_PASSWORD_LOGIN=true has no effect"
-    assert warning =~ "Password login stays enabled."
+    assert warning =~ "no OIDC provider is configured in the environment"
+    assert warning =~ "stays enabled."
   end
 
   defp read_oidc_config, do: read_claper_config()[:oidc]
