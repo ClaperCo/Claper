@@ -21,6 +21,7 @@ defmodule ClaperWeb.UserOidcAuth do
   @legacy_slug "default"
   @session_slug :oidc_provider_slug
   @pending_key "oidc_pending_confirmation"
+  @pending_provider_key :oidc_pending_provider_name
 
   defp generate_pkce_verifier do
     :crypto.strong_rand_bytes(32)
@@ -100,7 +101,7 @@ defmodule ClaperWeb.UserOidcAuth do
     if get_session(conn, @pending_key) do
       conn
       |> put_view(ClaperWeb.UserOidcView)
-      |> render("check_email.html", provider_name: provider_name())
+      |> render("check_email.html", provider_name: confirmation_provider_name(conn))
     else
       redirect(conn, to: ~p"/users/log_in")
     end
@@ -114,7 +115,7 @@ defmodule ClaperWeb.UserOidcAuth do
     if get_session(conn, @pending_key) do
       conn
       |> put_view(ClaperWeb.UserOidcView)
-      |> render("confirm.html", token: token, provider_name: provider_name())
+      |> render("confirm.html", token: token, provider_name: confirmation_provider_name(conn))
     else
       confirmation_failed(conn)
     end
@@ -139,6 +140,7 @@ defmodule ClaperWeb.UserOidcAuth do
       {:confirmation_sent, browser_secret} ->
         conn
         |> put_session(@pending_key, browser_secret)
+        |> put_session(@pending_provider_key, provider_name(provider))
         |> redirect(to: ~p"/users/oidc/confirm")
 
       {:error, reason} ->
@@ -180,7 +182,7 @@ defmodule ClaperWeb.UserOidcAuth do
       message:
         gettext(
           "This confirmation link is invalid, has expired, or was opened in a different browser. Sign in with %{provider} again from this browser.",
-          provider: provider_name()
+          provider: confirmation_provider_name(conn)
         )
     )
   end
@@ -247,9 +249,12 @@ defmodule ClaperWeb.UserOidcAuth do
   defp provider_name(%Provider{name: name}), do: name
   defp provider_name(%{name: name}), do: name
 
-  # The confirmation pages are reached after the OIDC session is cleared, so they
-  # name the provider configured through the environment.
-  defp provider_name, do: config()[:provider_name]
+  # Les pages de confirmation sont atteintes après que la session OIDC a été vidée :
+  # le fournisseur effectif y est donc relu depuis la session, avec la configuration
+  # d'environnement en repli (route historique `/users/oidc`).
+  defp confirmation_provider_name(conn) do
+    get_session(conn, @pending_provider_key) || config()[:provider_name]
+  end
 
   defp check_provider_session(conn, provider) do
     case get_session(conn, @session_slug) do

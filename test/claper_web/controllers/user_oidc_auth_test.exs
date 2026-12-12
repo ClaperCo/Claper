@@ -6,6 +6,7 @@ defmodule ClaperWeb.UserOidcAuthTest do
   alias Claper.Accounts
 
   @pending_key "oidc_pending_confirmation"
+  @pending_provider_key "oidc_pending_provider_name"
 
   # config/runtime.exs replaces the test adapter with the one MAIL_TRANSPORT selects.
   setup do
@@ -47,6 +48,27 @@ defmodule ClaperWeb.UserOidcAuthTest do
     assert html_response(conn, 400) =~ "different browser"
     refute get_session(conn, :user_token)
     assert Accounts.get_all_oidc_users_by_email(ctx.user.email) == []
+  end
+
+  test "the confirmation pages name the provider that was actually used", ctx do
+    conn =
+      init_test_session(ctx.conn, %{
+        @pending_key => ctx.secret,
+        @pending_provider_key => "Entra ID"
+      })
+
+    # « OpenID Connect » est le nom du fournisseur configuré par l'environnement :
+    # il ne doit plus apparaître quand un autre fournisseur a servi la connexion.
+    assert html_response(get(conn, ~p"/users/oidc/confirm"), 200) =~ "Entra ID"
+    refute html_response(get(conn, ~p"/users/oidc/confirm"), 200) =~ "OpenID Connect"
+
+    assert html_response(get(conn, ~p"/users/oidc/confirm/#{ctx.token}"), 200) =~ "Entra ID"
+  end
+
+  test "the confirmation pages fall back to the configured provider name", ctx do
+    conn = init_test_session(ctx.conn, %{@pending_key => ctx.secret})
+
+    assert html_response(get(conn, ~p"/users/oidc/confirm"), 200) =~ "OpenID Connect"
   end
 
   test "the initiating browser confirms through a CSRF-protected form", ctx do

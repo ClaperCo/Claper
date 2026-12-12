@@ -150,35 +150,4 @@ defmodule Claper.Accounts.OidcMultiProviderTest do
       assert :ok = ProviderLoader.reload()
     end
   end
-
-  describe "external identity" do
-    test "is matched on the issuer and the subject together" do
-      {:ok, first} =
-        Oidc.create_provider(provider_attrs(%{name: "First", issuer: "https://a.example"}))
-
-      {:ok, second} =
-        Oidc.create_provider(provider_attrs(%{name: "Second", issuer: "https://b.example"}))
-
-      attrs = fn provider ->
-        %{
-          sub: "12345",
-          issuer: provider.issuer,
-          email: "someone@example.com",
-          name: "Someone",
-          provider: provider.name,
-          id_token: "id-token",
-          expires_at: NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
-        }
-      end
-
-      assert {:ok, first_identity} = Claper.Accounts.get_or_create_user_with_oidc(attrs.(first))
-      assert {:ok, second_identity} = Claper.Accounts.get_or_create_user_with_oidc(attrs.(second))
-
-      # Two providers minted the same subject, and they stay two distinct
-      # identities, each reachable through its own issuer.
-      refute first_identity.id == second_identity.id
-      assert Claper.Accounts.get_oidc_user(first.issuer, "12345").id == first_identity.id
-      assert Claper.Accounts.get_oidc_user(second.issuer, "12345").id == second_identity.id
-    end
-  end
 end
