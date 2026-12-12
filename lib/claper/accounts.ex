@@ -262,6 +262,25 @@ defmodule Claper.Accounts do
   end
 
   @doc """
+  Returns true when a visitor may register a new password account.
+
+  Two switches gate it, and they are the same two the registration route uses:
+
+    1. `Claper.Settings.enable_account_creation?/0`: the `enable_account_creation`
+       row in the database, with the environment as fallback while no row exists;
+    2. `Claper.Accounts.Oidc.password_login_disabled?/0` being false: registering a
+       local password account is pointless on an installation that can only be
+       entered through OIDC.
+
+  Any link pointing at `/users/register` is rendered only when this returns true,
+  so the link never leads to the block on that route.
+  """
+  def account_creation_allowed? do
+    Claper.Settings.enable_account_creation?() and
+      not Claper.Accounts.Oidc.password_login_disabled?()
+  end
+
+  @doc """
   Returns an `%Ecto.Changeset{}` for tracking user changes.
 
   ## Examples

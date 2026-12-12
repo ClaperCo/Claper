@@ -126,7 +126,7 @@
                 )}
               </p>
 
-              <%= if Application.get_env(:claper, :enable_account_creation) do %>
+              <%= if Claper.Accounts.account_creation_allowed?() do %>
                 <p class="text-sm text-gray-300">
                   {gettext("Need a new account?")}
                   {" "}
