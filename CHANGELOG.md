@@ -1,3 +1,77 @@
+## v3.3.0
+
+### Upgrade notes
+
+- Terminating inactive events is disabled by default. Visits are only recorded from this version on, so before that many days have passed since the upgrade, an event in use without a recent slide change or message could be terminated. Enable it with `EVENT_INACTIVITY_DAYS=14` once 14 days have passed, after checking what the first run would do with `bin/claper rpc "IO.inspect(Claper.Workers.TerminateInactiveEvents.preview(14))"`.
+- Events inactive for more than a day beyond the delay are terminated without a recap email, so the first run doesn't email owners about all their old events.
+
+### Features
+
+- Terminate events without an end date after `EVENT_INACTIVITY_DAYS` days without attendee or facilitator activity (disabled by default).
+
+### Fixes and improvements
+
+- Fix event view preference flash on reload
+
+### Security
+
+- Enforce bcrypt 72 bytes password limit
+- Ignore client-supplied presentation and LTI fields when editing quizzes, polls and forms.
+- Only accept poll votes for polls that belong to the event.
+- Rate limit audience reactions per participant and per event to bound their broadcast to every connected client.
+- Store only the session token in the session cookie instead of the full user record.
+
+## v3.2.0
+
+### Features
+
+- Add Word Clouds interaction (#254)
+- Audit logs for rate limits and suspicious submissions
+- Admin can disable a user (soft delete), re-enable them, or permanently delete a user with their events and audit logs (their interactions in other events are kept anonymously)
+- Admin user details page lists the events owned by the user
+- Disable and delete actions are on the admin user and event details pages
+
+### Fixes and improvements
+
+- Fix the transcription API key appearing cleared one day after it was saved.
+- Fix attendee page crashing when a poll option or vote click arrives after the presenter switched to another interaction.
+- Fix scoring on CSV export of quizzes
+
+### Security
+
+- Parse custom embeds into HTTP(S)-only iframe attributes and render escaped HTML.
+- Improve URL filtering of embeds.
+- Escape quiz titles, questions and options in QTI exports.
+- Ignore client-supplied event ownership fields on updates; ownership can only be assigned when creating an event.
+- Fix security enrollment for LTI platforms and admin option to disable the feature.
+- Enforce one poll ballot per participant and one quiz submission per question, including concurrent requests.
+- Prevent OIDC account takeover through email claims.
+- Fix `disconnected_from` that discloses event names by only filtering with UUID.
+- Restore `SAMEORIGIN` framing protection on `/` and `/join`.
+
+## v3.1.2
+
+### Features
+
+- Add Word Clouds interaction (#254)
+
+### Security
+
+- Prevent public signup from assigning privileged roles or bypassing email confirmation through client-supplied account fields.
+- Remove the unused slide-image export endpoint that passed client-supplied images to ImageMagick.
+- Prevent cross-event access to transcription controls and keep edited configurations bound to their authorized presentation.
+
+## v.3.1.1
+
+### Features
+
+- Add Japanese translation (#258)
+
+### Fixes and improvements
+
+- Fix crash caused by duplication of events with too long names
+- Fix missing locales for emails and admin (#265 #266 #267)
+
 ## v.3.1.0
 
 ### Features

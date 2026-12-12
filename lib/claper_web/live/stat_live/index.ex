@@ -23,7 +23,8 @@ defmodule ClaperWeb.StatLive.Index do
           polls: [:poll_opts],
           forms: [:form_submits],
           embeds: [],
-          quizzes: [:quiz_questions, quiz_questions: :quiz_question_opts]
+          quizzes: [:quiz_questions, quiz_questions: :quiz_question_opts],
+          word_clouds: []
         ]
       )
 
@@ -39,6 +40,7 @@ defmodule ClaperWeb.StatLive.Index do
     distinct_attendee_count = Claper.Stats.get_unique_attendees_for_event(event.id)
     distinct_poster_count = Claper.Stats.distinct_poster_count(event.id)
     posts = list_posts(socket, event.uuid)
+    word_cloud_reports = word_cloud_reports(event)
 
     {:ok,
      socket
@@ -53,9 +55,14 @@ defmodule ClaperWeb.StatLive.Index do
      )
      |> assign(
        :engagement_rate,
-       calculate_engagement_rate(event, distinct_attendee_count)
+       Claper.Stats.engagement_rate(
+         event.id,
+         event.presentation_file.id,
+         distinct_attendee_count
+       )
      )
      |> assign(:posts, posts)
+     |> assign(:word_cloud_reports, word_cloud_reports)
      |> assign(:current_tab, :messages)}
   end
 
@@ -95,6 +102,7 @@ defmodule ClaperWeb.StatLive.Index do
   defp tab_to_atom("forms"), do: :forms
   defp tab_to_atom("web_content"), do: :web_content
   defp tab_to_atom("quizzes"), do: :quizzes
+  defp tab_to_atom("word_clouds"), do: :word_clouds
   defp tab_to_atom("transcriptions"), do: :transcriptions
   defp tab_to_atom(_), do: :messages
 
@@ -105,6 +113,7 @@ defmodule ClaperWeb.StatLive.Index do
       {:forms, event.presentation_file.forms},
       {:web_content, event.presentation_file.embeds},
       {:quizzes, event.presentation_file.quizzes},
+      {:word_clouds, event.presentation_file.word_clouds},
       {:transcriptions, has_transcriptions?}
     ]
     |> Enum.filter(fn
@@ -147,66 +156,13 @@ defmodule ClaperWeb.StatLive.Index do
     end
   end
 
-  defp calculate_engagement_rate(event, unique_attendees) do
-    total =
-      average_messages(event, unique_attendees) + average_polls(event, unique_attendees) +
-        average_quizzes(event, unique_attendees) + average_forms(event, unique_attendees)
-
-    (total / 4 * 100)
-    |> Float.round()
-    |> :erlang.float_to_binary(decimals: 0)
-    |> :erlang.binary_to_integer()
-  end
-
-  defp average_messages(_event, 0), do: 0
-
-  defp average_messages(event, unique_attendees) do
-    distinct_poster_count = Claper.Stats.distinct_poster_count(event.id)
-    distinct_poster_count / unique_attendees
-  end
-
-  defp average_polls(_event, 0), do: 0
-
-  defp average_polls(event, unique_attendees) do
-    poll_ids = Claper.Polls.list_polls(event.presentation_file.id) |> Enum.map(& &1.id)
-
-    case poll_ids do
-      [] ->
-        0
-
-      poll_ids ->
-        distinct_votes = Claper.Stats.get_distinct_poll_votes(poll_ids)
-        distinct_votes / (Enum.count(poll_ids) * unique_attendees)
-    end
-  end
-
-  defp average_quizzes(_event, 0), do: 0
-
-  defp average_quizzes(event, unique_attendees) do
-    quiz_ids = Claper.Quizzes.list_quizzes(event.presentation_file.id) |> Enum.map(& &1.id)
-
-    case quiz_ids do
-      [] ->
-        0
-
-      quiz_ids ->
-        distinct_votes = Claper.Stats.get_distinct_quiz_responses(quiz_ids)
-        distinct_votes / (Enum.count(quiz_ids) * unique_attendees)
-    end
-  end
-
-  defp average_forms(_event, 0), do: 0
-
-  defp average_forms(event, unique_attendees) do
-    form_ids = Claper.Forms.list_forms(event.presentation_file.id) |> Enum.map(& &1.id)
-
-    case form_ids do
-      [] ->
-        0
-
-      form_ids ->
-        distinct_submits = Claper.Stats.get_distinct_form_submits(form_ids)
-        distinct_submits / (Enum.count(form_ids) * unique_attendees)
+  defp word_cloud_reports(event) do
+    for word_cloud <- event.presentation_file.word_clouds do
+      %{
+        word_cloud: word_cloud,
+        words: Claper.WordClouds.list_words(word_cloud),
+        participants: Claper.Stats.get_distinct_word_cloud_entries([word_cloud.id])
+      }
     end
   end
 

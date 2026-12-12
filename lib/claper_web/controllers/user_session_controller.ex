@@ -65,13 +65,15 @@ defmodule ClaperWeb.UserSessionController do
       if Application.get_env(:claper, :email_confirmation) and !user.confirmed_at do
         render_login(
           conn,
-          "You need to confirm your account before logging in. Please check your email for confirmation instructions."
+          gettext(
+            "You need to confirm your account before logging in. Please check your email for confirmation instructions."
+          )
         )
       else
         UserAuth.log_in_user(conn, user, user_params)
       end
     else
-      render_login(conn, "Invalid email or password")
+      render_login(conn, gettext("Invalid email or password"))
     end
   end
 

@@ -29,7 +29,8 @@ config :claper, Oban,
   repo: Claper.Repo,
   plugins: [
     {Oban.Plugins.Pruner, max_age: 60 * 60 * 24 * 7},
-    {Oban.Plugins.Lifeline, rescue_after: :timer.minutes(30)}
+    {Oban.Plugins.Lifeline, rescue_after: :timer.minutes(30)},
+    {Oban.Plugins.Cron, crontab: [{"@daily", Claper.Workers.TerminateInactiveEvents}]}
   ]
 
 config :dart_sass,
@@ -73,6 +74,9 @@ config :logger, :console,
 
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
+
+# LTI registration and launch credentials must not appear in parameter logs.
+config :phoenix, :filter_parameters, ["password", "secret", "token"]
 
 config :porcelain, driver: Porcelain.Driver.Basic
 

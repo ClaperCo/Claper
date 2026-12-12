@@ -143,6 +143,14 @@ oidc_auto_redirect_login =
   get_var_from_path_or_env(config_dir, "OIDC_AUTO_REDIRECT_LOGIN", "false")
   |> String.to_existing_atom()
 
+# Linking a first OIDC sign-in to an existing account by email requires the user
+# to confirm an emailed link unless the provider's email_verified claim is trusted.
+# Only enable for providers that really verify every address (e.g. Google).
+oidc_trust_email_verified =
+  get_var_from_path_or_env(config_dir, "OIDC_TRUST_EMAIL_VERIFIED", "false")
+  |> String.trim()
+  |> String.downcase() == "true"
+
 oidc_property_mappings =
   get_var_from_path_or_env(config_dir, "OIDC_PROPERTY_MAPPINGS", nil)
   |> case do
@@ -222,17 +230,20 @@ config :claper, :oidc,
   property_mappings: oidc_property_mappings,
   auto_redirect_login: oidc_auto_redirect_login,
   disable_password_login: disable_password_login,
-  disable_password_login_requested: disable_password_login_requested
+  disable_password_login_requested: disable_password_login_requested,
+  trust_email_verified: oidc_trust_email_verified
 
-config :claper, Claper.Repo,
-  url: database_url,
-  ssl: db_ssl,
-  ssl_opts: [
-    verify: :verify_none
-  ],
-  prepare: :unnamed,
-  pool_size: pool_size,
-  queue_target: queue_target
+if config_env() != :test do
+  config :claper, Claper.Repo,
+    url: database_url,
+    ssl: db_ssl,
+    ssl_opts: [
+      verify: :verify_none
+    ],
+    prepare: :unnamed,
+    pool_size: pool_size,
+    queue_target: queue_target
+end
 
 config :claper, ClaperWeb.Endpoint,
   url: [scheme: base_url.scheme, host: base_url.host, path: base_url.path, port: base_url.port],
@@ -264,6 +275,9 @@ config :claper, :presentations,
   s3_bucket: s3_bucket,
   resolution: get_var_from_path_or_env(config_dir, "GS_JPG_RESOLUTION", "300x300"),
   s3_public_url: s3_public_url
+
+config :claper, :events,
+  inactivity_days: get_int_from_path_or_env(config_dir, "EVENT_INACTIVITY_DAYS", 0)
 
 config :claper, :mail,
   from: get_var_from_path_or_env(config_dir, "MAIL_FROM", "noreply@claper.co"),

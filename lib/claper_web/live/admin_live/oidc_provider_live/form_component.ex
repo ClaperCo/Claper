@@ -79,7 +79,7 @@ defmodule ClaperWeb.AdminLive.OidcProviderLive.FormComponent do
                 form={@form}
                 field={:issuer}
                 type="text"
-                label={gettext("Issuer URL")}
+                label="Issuer URL"
                 placeholder="https://accounts.google.com"
                 required={true}
                 width_class="sm:col-span-6"
@@ -92,7 +92,7 @@ defmodule ClaperWeb.AdminLive.OidcProviderLive.FormComponent do
                 form={@form}
                 field={:client_id}
                 type="text"
-                label={gettext("Client ID")}
+                label="Client ID"
                 placeholder={gettext("Enter client ID")}
                 required={true}
                 width_class="sm:col-span-3"
@@ -105,7 +105,7 @@ defmodule ClaperWeb.AdminLive.OidcProviderLive.FormComponent do
                 form={@form}
                 field={:client_secret}
                 type="password"
-                label={gettext("Client Secret")}
+                label="Client Secret"
                 placeholder={
                   if @secret_stored?,
                     do: gettext("Leave blank to keep the current secret"),
@@ -122,7 +122,7 @@ defmodule ClaperWeb.AdminLive.OidcProviderLive.FormComponent do
                 form={@form}
                 field={:scope}
                 type="text"
-                label={gettext("Scope")}
+                label="Scope"
                 placeholder="openid email profile"
                 width_class="sm:col-span-6"
               />
@@ -133,7 +133,7 @@ defmodule ClaperWeb.AdminLive.OidcProviderLive.FormComponent do
                 form={@form}
                 field={:redirect_uri}
                 type="text"
-                label={gettext("Redirect URI")}
+                label="Redirect URI"
                 placeholder={UserOidcAuth.callback_url("google")}
                 required={true}
                 width_class="sm:col-span-6"
@@ -182,11 +182,11 @@ defmodule ClaperWeb.AdminLive.OidcProviderLive.FormComponent do
                 form={@form}
                 field={:response_type}
                 type="select"
-                label={gettext("Response Type")}
+                label="Response Type"
                 select_options={[
-                  {gettext("Authorization Code"), "code"},
-                  {gettext("Implicit"), "token"},
-                  {gettext("Hybrid"), "code token"}
+                  {"Authorization Code", "code"},
+                  {"Implicit", "token"},
+                  {"Hybrid", "code token"}
                 ]}
                 width_class="sm:col-span-3"
               />
@@ -197,11 +197,11 @@ defmodule ClaperWeb.AdminLive.OidcProviderLive.FormComponent do
                 form={@form}
                 field={:response_mode}
                 type="select"
-                label={gettext("Response Mode")}
+                label="Response Mode"
                 select_options={[
-                  {gettext("Query"), "query"},
-                  {gettext("Fragment"), "fragment"},
-                  {gettext("Form Post"), "form_post"}
+                  {"Query", "query"},
+                  {"Fragment", "fragment"},
+                  {"Form Post", "form_post"}
                 ]}
                 width_class="sm:col-span-3"
               />

@@ -8,7 +8,7 @@ defmodule Claper.Events do
   import Ecto.Query, warn: false
 
   alias Claper.{Accounts, Presentations, Repo}
-  alias Claper.Events.{Event, ActivityLeader}
+  alias Claper.Events.{Event, ActivityLeader, EventNotifier}
 
   @default_page_size 5
 
@@ -348,6 +348,33 @@ defmodule Claper.Events do
   end
 
   @doc """
+  Gets a single active (not expired) event by UUID, or `nil`.
+
+  ## Examples
+
+      iex> get_event_with_uuid("123e4567-e89b-12d3-a456-426614174000")
+      %Event{}
+
+      iex> get_event_with_uuid("not-a-uuid")
+      nil
+
+  """
+  def get_event_with_uuid(uuid) do
+    now = DateTime.utc_now()
+
+    case Ecto.UUID.cast(uuid) do
+      {:ok, uuid} ->
+        from(e in Event,
+          where: e.uuid == ^uuid and (is_nil(e.expired_at) or e.expired_at > ^now)
+        )
+        |> Repo.one()
+
+      :error ->
+        nil
+    end
+  end
+
+  @doc """
   Check if a user is a facilitator of a specific event.
 
   ## Examples
@@ -406,19 +433,31 @@ defmodule Claper.Events do
   end
 
   defp validate_unique_event(%Ecto.Changeset{data: event} = changeset) do
-    case get_different_event_with_code(event.code, event.id) do
-      %Event{} -> {:error, Ecto.Changeset.add_error(changeset, :code, "Already exists")}
-      nil -> {:ok, changeset}
+    if active_after_save?(changeset) and code_used_by_other_active_event?(event.code, event.id) do
+      {:error, Ecto.Changeset.add_error(changeset, :code, "Already exists")}
+    else
+      {:ok, changeset}
     end
   end
 
-  defp get_different_event_with_code(nil, _event_id), do: nil
+  # An ended event no longer holds its code, so it can keep a code reused by a newer event.
+  defp active_after_save?(changeset) do
+    case Ecto.Changeset.get_field(changeset, :expired_at) do
+      nil -> true
+      expired_at -> NaiveDateTime.after?(expired_at, NaiveDateTime.utc_now())
+    end
+  end
 
-  defp get_different_event_with_code(code, event_id) do
-    now = DateTime.utc_now()
+  defp code_used_by_other_active_event?(nil, _event_id), do: false
 
-    from(e in Event, where: e.code == ^code and e.id != ^event_id and e.expired_at > ^now)
-    |> Repo.one()
+  defp code_used_by_other_active_event?(code, event_id) do
+    now = NaiveDateTime.utc_now()
+
+    from(e in Event,
+      where: e.code == ^code and e.id != ^event_id,
+      where: is_nil(e.expired_at) or e.expired_at > ^now
+    )
+    |> Repo.exists?()
   end
 
   @doc """
@@ -468,7 +507,8 @@ defmodule Claper.Events do
   end
 
   @doc """
-  Terminates an event.
+  Terminates an event and emails its owner a recap (see
+  `Claper.Events.EventNotifier.deliver_recap/2`).
 
   ## Examples
 
@@ -482,13 +522,142 @@ defmodule Claper.Events do
     |> Repo.update()
     |> case do
       {:ok, event} ->
-        broadcast_all_users({:updated, event})
-        broadcast_event(event.uuid, {:event_terminated, event.uuid})
+        broadcast_terminated(event)
+        EventNotifier.deliver_recap(event, :manual)
         {:ok, event}
 
       {:error, changeset} ->
         {:error, %{changeset | action: :update}}
     end
+  end
+
+  @doc """
+  Returns `EVENT_INACTIVITY_DAYS`: after how many days without activity events with
+  no end date are terminated, or `0` when they never are.
+  """
+  def inactivity_days, do: Application.fetch_env!(:claper, :events)[:inactivity_days]
+
+  @activity_write_interval_seconds 10 * 60
+
+  @doc """
+  Records that an attendee or facilitator is using an event, which keeps
+  `terminate_inactive_events/1` from ending it.
+
+  So that a whole audience joining at once doesn't write the event row for every
+  attendee, a visit is only written when the last recorded one is older than
+  10 minutes.
+
+  ## Examples
+
+      iex> record_event_activity(event)
+      :ok
+
+  """
+  def record_event_activity(%Event{id: id, last_active_at: last_active_at}) do
+    now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+    stale_before = NaiveDateTime.add(now, -@activity_write_interval_seconds)
+
+    if is_nil(last_active_at) or NaiveDateTime.before?(last_active_at, stale_before) do
+      from(e in Event,
+        where: e.id == ^id,
+        where: is_nil(e.last_active_at) or e.last_active_at < ^stale_before
+      )
+      |> Repo.update_all(set: [last_active_at: now])
+    end
+
+    :ok
+  end
+
+  @doc """
+  Terminates the events without an end date that have had no activity since
+  `inactive_since`, so that new events can use their codes.
+
+  An event's last activity is the latest of its last recorded visit (see
+  `record_event_activity/1`), its last update and its start date. Events linked
+  to an LTI resource are never terminated here: the LMS link to them would stop
+  working.
+
+  The owners of events that just became inactive get a recap email (see
+  `Claper.Events.EventNotifier.deliver_recap/2`). Events inactive for over a day
+  longer, which the first run after enabling it or after downtime ends all at once,
+  end without one.
+
+  Returns the number of terminated events. `preview_inactive_events/1` tells what
+  it would do without changing anything.
+
+  ## Examples
+
+      iex> terminate_inactive_events(~N[2026-10-01 00:00:00])
+      3
+
+  """
+  def terminate_inactive_events(%NaiveDateTime{} = inactive_since) do
+    now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+
+    # updated_at is kept so that the returned events still tell their last activity.
+    {count, events} =
+      inactive_since
+      |> inactive_events_query()
+      |> select([e], e)
+      |> Repo.update_all(set: [expired_at: now])
+
+    for event <- events do
+      broadcast_terminated(event)
+
+      if just_became_inactive?(event, inactive_since),
+        do: EventNotifier.deliver_recap(event, :inactivity)
+    end
+
+    count
+  end
+
+  @doc """
+  Returns what `terminate_inactive_events/1` would do for `inactive_since`, without
+  changing anything: how many events it would terminate, and how many recap emails
+  it would send.
+
+  ## Examples
+
+      iex> preview_inactive_events(~N[2026-10-01 00:00:00])
+      %{terminated: 3, recaps: 1}
+
+  """
+  def preview_inactive_events(%NaiveDateTime{} = inactive_since) do
+    events = inactive_since |> inactive_events_query() |> Repo.all()
+
+    %{
+      terminated: length(events),
+      recaps:
+        Enum.count(events, fn event ->
+          just_became_inactive?(event, inactive_since) and EventNotifier.recap?(event)
+        end)
+    }
+  end
+
+  defp inactive_events_query(inactive_since) do
+    from(e in Event,
+      as: :event,
+      where: is_nil(e.expired_at),
+      where:
+        fragment("GREATEST(?, ?, ?)", e.last_active_at, e.updated_at, e.started_at) <
+          type(^inactive_since, :naive_datetime),
+      where:
+        not exists(from(r in Lti13.Resources.Resource, where: r.event_id == parent_as(:event).id))
+    )
+  end
+
+  defp just_became_inactive?(%Event{} = event, inactive_since) do
+    last_activity =
+      [event.last_active_at, event.updated_at, event.started_at]
+      |> Enum.reject(&is_nil/1)
+      |> Enum.max(NaiveDateTime)
+
+    NaiveDateTime.after?(last_activity, NaiveDateTime.add(inactive_since, -1, :day))
+  end
+
+  defp broadcast_terminated(%Event{} = event) do
+    broadcast_all_users({:updated, event})
+    broadcast_event(event.uuid, {:event_terminated, event.uuid})
   end
 
   @doc """
@@ -508,12 +677,14 @@ defmodule Claper.Events do
          |> Ecto.Multi.run(:from_event, fn _repo, _changes ->
            {:ok,
             get_user_event!(user_id, from_event_uuid,
-              presentation_file: [polls: [:poll_opts], forms: [], embeds: []]
+              presentation_file: [polls: [:poll_opts], forms: [], embeds: [], word_clouds: []]
             )}
          end)
          |> Ecto.Multi.run(:to_event, fn _repo, _changes ->
            {:ok,
-            get_user_event!(user_id, to_event_uuid, presentation_file: [:polls, :forms, :embeds])}
+            get_user_event!(user_id, to_event_uuid,
+              presentation_file: [:polls, :forms, :embeds, :word_clouds]
+            )}
          end)
          |> Ecto.Multi.run(:polls, fn _repo, %{from_event: from_event, to_event: to_event} ->
            {:ok,
@@ -571,6 +742,28 @@ defmodule Claper.Events do
               end
             end)}
          end)
+         |> Ecto.Multi.run(:word_clouds, fn _repo,
+                                            %{from_event: from_event, to_event: to_event} ->
+           {:ok,
+            from_event.presentation_file.word_clouds
+            |> Enum.each(fn word_cloud ->
+              if word_cloud.position < to_event.presentation_file.length do
+                {:ok, imported} =
+                  Claper.WordClouds.create_word_cloud(%{
+                    title: word_cloud.title,
+                    position: word_cloud.position,
+                    enabled: false,
+                    show_results: word_cloud.show_results,
+                    max_entries: word_cloud.max_entries,
+                    presentation_file_id: to_event.presentation_file.id
+                  })
+
+                if word_cloud.enabled do
+                  :ok = Claper.Interactions.enable_interaction(imported)
+                end
+              end
+            end)}
+         end)
          |> Repo.transaction() do
       {:ok, %{to_event: to_event}} -> {:ok, to_event}
     end
@@ -602,7 +795,8 @@ defmodule Claper.Events do
           polls: [:poll_opts],
           forms: [],
           embeds: [],
-          quizzes: [quiz_questions: [:quiz_question_opts]]
+          quizzes: [quiz_questions: [:quiz_question_opts]],
+          word_clouds: []
         ]
       )
 
@@ -619,6 +813,9 @@ defmodule Claper.Events do
       |> Ecto.Multi.run(:forms, fn _repo, changes -> duplicate_forms(original, changes) end)
       |> Ecto.Multi.run(:embeds, fn _repo, changes -> duplicate_embeds(original, changes) end)
       |> Ecto.Multi.run(:quizzes, fn _repo, changes -> duplicate_quizzes(original, changes) end)
+      |> Ecto.Multi.run(:word_clouds, fn _repo, changes ->
+        duplicate_word_clouds(original, changes)
+      end)
 
     case Repo.transaction(multi) do
       {:ok, %{event: event}} -> {:ok, event}
@@ -637,9 +834,23 @@ defmodule Claper.Events do
       |> Map.drop([:id, :inserted_at, :updated_at, :presentation_file, :expired_at])
       |> Map.put(:leaders, [])
       |> Map.put(:code, "#{code}")
-      |> Map.put(:name, "#{original.name} (Copy)")
+      |> Map.put(:name, duplicate_event_name(original.name))
 
     create_event(attrs)
+  end
+
+  @copy_suffix " (Copy)"
+  @event_name_max_length 50
+
+  defp duplicate_event_name(name) do
+    max_base_length = @event_name_max_length - String.length(@copy_suffix)
+
+    base =
+      if String.length(name) > max_base_length,
+        do: name |> String.slice(0, max_base_length) |> String.trim_trailing(),
+        else: name
+
+    base <> @copy_suffix
   end
 
   defp duplicate_presentation_file(original, changes) do
@@ -769,6 +980,29 @@ defmodule Claper.Events do
     end
   end
 
+  # Only the settings are copied. The words, and the ones the presenter hid,
+  # belong to the previous audience.
+  defp duplicate_word_clouds(original, changes) do
+    case get_in(original.presentation_file.word_clouds) do
+      word_clouds when is_list(word_clouds) ->
+        word_clouds =
+          for word_cloud <- word_clouds do
+            attrs =
+              Map.from_struct(word_cloud)
+              |> Map.drop([:id, :inserted_at, :updated_at, :hidden_words])
+              |> Map.put(:presentation_file_id, changes.presentation_file.id)
+
+            {:ok, word_cloud} = Claper.WordClouds.create_word_cloud(attrs)
+            word_cloud
+          end
+
+        {:ok, word_clouds}
+
+      _ ->
+        {:ok, nil}
+    end
+  end
+
   defp map_quiz_question(question) do
     Map.from_struct(question)
     |> Map.drop([:id, :inserted_at, :updated_at])
@@ -785,7 +1019,16 @@ defmodule Claper.Events do
   end
 
   @doc """
-  Deletes a event.
+  Permanently deletes an event, every interaction linked to it and its
+  uploaded slides.
+
+  Polls, forms and embeds only have their presentation file reference
+  nilified by the database, so they are deleted explicitly. Everything else
+  (posts, reactions, votes, quizzes, word clouds, stats, transcriptions,
+  facilitators...) cascades from the event or its presentation file.
+
+  Slides are removed from storage once no other presentation file shares
+  the same hash (duplicated events reuse the original slides).
 
   ## Examples
 
@@ -797,6 +1040,8 @@ defmodule Claper.Events do
 
   """
   def delete_event(%Event{} = event) do
+    event = Repo.preload(event, :presentation_file)
+
     leaders =
       for %{email: email} <- get_activity_leaders_for_event(event.id),
           leader = Accounts.get_user_by_email(email),
@@ -804,7 +1049,8 @@ defmodule Claper.Events do
         leader
       end
 
-    with {:ok, event} <- Repo.delete(event) do
+    with {:ok, event} <- Repo.transaction(fn -> purge_event(event) end) do
+      clear_presentation_storage(event.presentation_file)
       broadcast_user_events(event.user_id, {:deleted, event})
 
       for leader <- leaders do
@@ -814,6 +1060,33 @@ defmodule Claper.Events do
       {:ok, event}
     end
   end
+
+  defp purge_event(%Event{presentation_file: presentation_file} = event) do
+    if presentation_file do
+      for schema <- [Claper.Polls.Poll, Claper.Forms.Form, Claper.Embeds.Embed] do
+        from(r in schema, where: r.presentation_file_id == ^presentation_file.id)
+        |> Repo.delete_all()
+      end
+    end
+
+    case Repo.delete(event) do
+      {:ok, event} -> event
+      {:error, changeset} -> Repo.rollback(changeset)
+    end
+  end
+
+  defp clear_presentation_storage(%Presentations.PresentationFile{hash: hash})
+       when is_binary(hash) do
+    if Presentations.get_presentation_files_by_hash(hash) == [] do
+      Task.Supervisor.start_child(Claper.TaskSupervisor, fn ->
+        Claper.Tasks.Converter.clear(hash)
+      end)
+    end
+
+    :ok
+  end
+
+  defp clear_presentation_storage(_presentation_file), do: :ok
 
   @doc """
   Returns an `%Ecto.Changeset{}` for tracking event changes.
@@ -927,6 +1200,8 @@ defmodule Claper.Events do
   def broadcast_user_events(user_id, message) when is_integer(user_id) do
     Phoenix.PubSub.broadcast(Claper.PubSub, "user:#{user_id}:events", message)
   end
+
+  def broadcast_user_events(nil, _message), do: :ok
 
   defp broadcast_all_users({_type, %Event{} = event} = message, _opts \\ []) do
     event = Repo.preload(event, [:leaders])

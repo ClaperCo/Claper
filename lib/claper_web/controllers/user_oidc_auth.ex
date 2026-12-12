@@ -7,6 +7,7 @@ defmodule ClaperWeb.UserOidcAuth do
     `/users/oidc` routes keep working and use the provider described by the
     `OIDC_*` environment variables, under the `default` slug.
   """
+  alias Claper.Accounts
   alias Claper.Accounts.Oidc
   alias Claper.Accounts.Oidc.Provider
   alias Claper.Accounts.Oidc.WorkerSupervisor
@@ -19,6 +20,7 @@ defmodule ClaperWeb.UserOidcAuth do
 
   @legacy_slug "default"
   @session_slug :oidc_provider_slug
+  @pending_key "oidc_pending_confirmation"
 
   defp generate_pkce_verifier do
     :crypto.strong_rand_bytes(32)
@@ -65,11 +67,10 @@ defmodule ClaperWeb.UserOidcAuth do
          :ok <- check_provider_session(conn, provider),
          :ok <- check_state(conn, state),
          {:ok, token} <- retrieve_token(conn, provider, code),
-         {:ok, claims} <- maybe_enrich_claims(token.claims, token, provider),
-         {:ok, oidc_user} <- validate_user(provider, token, claims) do
+         {:ok, claims} <- maybe_enrich_claims(token.claims, token, provider) do
       conn
       |> clear_oidc_session()
-      |> UserAuth.log_in_user(oidc_user.user)
+      |> authenticate_identity(provider, identity_attrs(provider, token, claims))
     else
       {:error, reason} ->
         Logger.error("OIDC authentication failed: #{inspect(reason)}")
@@ -90,6 +91,98 @@ defmodule ClaperWeb.UserOidcAuth do
     conn
     |> clear_oidc_session()
     |> fail(:unauthorized, error)
+  end
+
+  @doc """
+  Asks the user to open the emailed link that confirms a new OIDC sign-in.
+  """
+  def check_email(conn, _params) do
+    if get_session(conn, @pending_key) do
+      conn
+      |> put_view(ClaperWeb.UserOidcView)
+      |> render("check_email.html", provider_name: provider_name())
+    else
+      redirect(conn, to: ~p"/users/log_in")
+    end
+  end
+
+  @doc """
+  Shows the confirmation form for an emailed link. Opening the link never signs
+  in by itself, so mail scanners that prefetch links cannot consume it.
+  """
+  def show_confirm(conn, %{"token" => token}) do
+    if get_session(conn, @pending_key) do
+      conn
+      |> put_view(ClaperWeb.UserOidcView)
+      |> render("confirm.html", token: token, provider_name: provider_name())
+    else
+      confirmation_failed(conn)
+    end
+  end
+
+  @doc """
+  Completes the sign-in when the emailed token and this browser's pending
+  confirmation belong together.
+  """
+  def confirm(conn, %{"token" => token}) do
+    case Accounts.confirm_oidc_identity(token, get_session(conn, @pending_key)) do
+      {:ok, oidc_user} -> UserAuth.log_in_user(conn, oidc_user.user)
+      :error -> confirmation_failed(conn)
+    end
+  end
+
+  defp authenticate_identity(conn, provider, attrs) do
+    case Accounts.authenticate_oidc_identity(attrs, &url(~p"/users/oidc/confirm/#{&1}")) do
+      {:ok, oidc_user} ->
+        UserAuth.log_in_user(conn, oidc_user.user)
+
+      {:confirmation_sent, browser_secret} ->
+        conn
+        |> put_session(@pending_key, browser_secret)
+        |> redirect(to: ~p"/users/oidc/confirm")
+
+      {:error, reason} ->
+        authentication_failed(conn, provider, reason)
+    end
+  end
+
+  defp authentication_failed(conn, provider, reason) do
+    Logger.error("OIDC authentication failed: #{inspect(reason)}")
+
+    conn
+    |> clear_oidc_session()
+    |> put_status(:unauthorized)
+    |> put_view(ClaperWeb.UserOidcView)
+    |> render("error.html", message: failure_message(reason, provider))
+  end
+
+  defp failure_message(:missing_email, provider) do
+    gettext(
+      "%{provider} did not share an email address for your account. Ask your administrator to include the email claim for Claper.",
+      provider: provider_name(provider)
+    )
+  end
+
+  defp failure_message(:invalid_user, _provider),
+    do: gettext("This account cannot sign in. Contact your administrator.")
+
+  defp failure_message(_reason, provider),
+    do:
+      gettext("Signing in with %{provider} failed. Please try again.",
+        provider: provider_name(provider)
+      )
+
+  defp confirmation_failed(conn) do
+    conn
+    |> put_status(:bad_request)
+    |> put_view(ClaperWeb.UserOidcView)
+    |> render("error.html",
+      message:
+        gettext(
+          "This confirmation link is invalid, has expired, or was opened in a different browser. Sign in with %{provider} again from this browser.",
+          provider: provider_name()
+        )
+    )
   end
 
   # Resolves the provider named in the URL, or the one configured through the
@@ -154,6 +247,10 @@ defmodule ClaperWeb.UserOidcAuth do
   defp provider_name(%Provider{name: name}), do: name
   defp provider_name(%{name: name}), do: name
 
+  # The confirmation pages are reached after the OIDC session is cleared, so they
+  # name the provider configured through the environment.
+  defp provider_name, do: config()[:provider_name]
+
   defp check_provider_session(conn, provider) do
     case get_session(conn, @session_slug) do
       nil -> :ok
@@ -204,18 +301,30 @@ defmodule ClaperWeb.UserOidcAuth do
 
   defp maybe_enrich_claims(claims, token, provider) do
     with {:ok, client_context} <- client_context(provider) do
-      case Oidcc.Userinfo.retrieve(
-             token.token,
-             client_context,
-             %{preferred_auth_methods: [:client_secret_basic, :client_secret_post]}
-           ) do
-        {:ok, userinfo} ->
-          {:ok, Map.merge(userinfo, claims)}
+      retrieve_userinfo(claims, token, client_context)
+    end
+  end
 
-        {:error, reason} ->
-          Logger.error("OIDC userinfo retrieval failed: #{inspect(reason)}")
-          {:ok, claims}
-      end
+  defp retrieve_userinfo(
+         claims,
+         _token,
+         %{provider_configuration: %{userinfo_endpoint: :undefined}}
+       ),
+       do: {:ok, claims}
+
+  defp retrieve_userinfo(claims, token, client_context) do
+    case Oidcc.Userinfo.retrieve(
+           token.token,
+           client_context,
+           %{preferred_auth_methods: [:client_secret_basic, :client_secret_post]}
+         ) do
+      {:ok, userinfo} ->
+        # Verification must describe the email supplied by this same response.
+        {:ok, Map.merge(userinfo, Map.drop(claims, ["email", "email_verified"]))}
+
+      {:error, reason} ->
+        Logger.error("OIDC userinfo retrieval failed: #{inspect(reason)}")
+        {:ok, claims}
     end
   end
 
@@ -319,35 +428,28 @@ defmodule ClaperWeb.UserOidcAuth do
     ""
   end
 
-  defp validate_user(provider, token, claims) do
+  defp identity_attrs(provider, token, claims) do
     mappings = provider_mappings(provider) || %{}
 
-    case Claper.Accounts.get_or_create_user_with_oidc(%{
-           sub: claims["sub"],
-           issuer: claims["iss"],
-           name: claims["name"],
-           first_name: claims["given_name"],
-           last_name: claims["family_name"],
-           email: claims["email"],
-           email_verified: claims["email_verified"],
-           provider: provider_name(provider),
-           expires_at: claims["exp"] |> DateTime.from_unix!() |> DateTime.to_naive(),
-           id_token: token.id_token,
-           access_token: token.access_token,
-           refresh_token: token.refresh_token,
-           groups: claims["groups"],
-           roles: claims[mappings["roles"]],
-           organization: claims[mappings["organization"]],
-           photo_url: claims[mappings["photo_url"]]
-         }) do
-      {:error, :email_not_verified} ->
-        {:error, "the provider has not verified this email address"}
-
-      {:error, _} ->
-        {:error, :invalid_user}
-
-      {:ok, user} ->
-        {:ok, user}
-    end
+    %{
+      sub: claims["sub"],
+      issuer: claims["iss"],
+      name: claims["name"],
+      first_name: claims["given_name"],
+      last_name: claims["family_name"],
+      email: claims["email"],
+      # The provider's claim only counts when an administrator trusts it.
+      email_verified:
+        config()[:trust_email_verified] == true and claims["email_verified"] == true,
+      provider: provider_name(provider),
+      expires_at: claims["exp"] |> DateTime.from_unix!() |> DateTime.to_naive(),
+      id_token: token.id_token,
+      access_token: token.access_token,
+      refresh_token: token.refresh_token,
+      groups: claims["groups"],
+      roles: claims[mappings["roles"]],
+      organization: claims[mappings["organization"]],
+      photo_url: claims[mappings["photo_url"]]
+    }
   end
 end

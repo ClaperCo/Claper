@@ -35,22 +35,14 @@ defmodule Claper.Repo.Migrations.AddSlugToOidcProviders do
 
     execute("ALTER TABLE oidc_providers ALTER COLUMN slug SET NOT NULL")
 
-    # oidc_users declared unique_constraint(:sub) but no index backed it, so
-    # duplicates were possible. The real key is (issuer, sub): two providers may
-    # legitimately mint the same sub value.
-    execute("""
-    DELETE FROM oidc_users a
-    USING oidc_users b
-    WHERE a.issuer = b.issuer AND a.sub = b.sub AND a.id < b.id
-    """)
-
-    create unique_index(:oidc_users, [:issuer, :sub])
+    # The (issuer, sub) uniqueness of oidc_users is owned by
+    # 20261026150000_scope_oidc_subjects_to_issuers, which keeps the oldest
+    # binding of duplicates.
     create unique_index(:oidc_providers, [:slug])
   end
 
   def down do
     drop unique_index(:oidc_providers, [:slug])
-    drop unique_index(:oidc_users, [:issuer, :sub])
 
     alter table(:oidc_providers) do
       remove :logo_url

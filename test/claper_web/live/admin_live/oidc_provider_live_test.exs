@@ -198,4 +198,80 @@ defmodule ClaperWeb.AdminLive.OidcProviderLiveTest do
       assert Oidc.get_provider!(provider.id).slug == "acme"
     end
   end
+
+  describe "form" do
+    test "keeps OIDC technical labels and protocol options unchanged across locales", %{
+      conn: conn
+    } do
+      {:ok, view, html} =
+        conn
+        |> put_req_header("accept-language", "de")
+        |> live(~p"/admin/oidc_providers/new")
+
+      {:ok, _english_view, english_html} =
+        conn
+        |> put_req_header("accept-language", "en")
+        |> live(~p"/admin/oidc_providers/new")
+
+      for {field, label} <- [
+            {"issuer", "Issuer URL"},
+            {"client_id", "Client ID"},
+            {"client_secret", "Client Secret"},
+            {"redirect_uri", "Redirect URI"},
+            {"scope", "Scope"},
+            {"response_type", "Response Type"},
+            {"response_mode", "Response Mode"}
+          ] do
+        assert field_label(html, field) == label
+        assert field_label(english_html, field) == label
+      end
+
+      refute field_label(html, "active") == field_label(english_html, "active")
+
+      assert has_element?(
+               view,
+               "select[name='provider[response_type]'] option[value='code']",
+               "Authorization Code"
+             )
+
+      assert has_element?(
+               view,
+               "select[name='provider[response_type]'] option[value='token']",
+               "Implicit"
+             )
+
+      assert has_element?(
+               view,
+               "select[name='provider[response_type]'] option[value='code token']",
+               "Hybrid"
+             )
+
+      assert has_element?(
+               view,
+               "select[name='provider[response_mode]'] option[value='query']",
+               "Query"
+             )
+
+      assert has_element?(
+               view,
+               "select[name='provider[response_mode]'] option[value='fragment']",
+               "Fragment"
+             )
+
+      assert has_element?(
+               view,
+               "select[name='provider[response_mode]'] option[value='form_post']",
+               "Form Post"
+             )
+    end
+  end
+
+  defp field_label(html, field) do
+    html
+    |> Floki.parse_document!()
+    |> Floki.find(".form-control")
+    |> Enum.find(&(Floki.find(&1, "[name='provider[#{field}]']") != []))
+    |> Floki.find("label > .label-text")
+    |> Floki.text()
+  end
 end
