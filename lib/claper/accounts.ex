@@ -821,37 +821,92 @@ defmodule Claper.Accounts do
     do: is_binary(email) and Regex.match?(~r/^[^\s]+@[^\s]+$/, email)
 
   defp create_verified_oidc_identity(attrs, email) do
-    with {:ok, claper_user} <- get_user_by_email_or_create(email, attrs),
-         {:ok, identity} <-
-           %Accounts.Oidc.User{}
-           |> Accounts.Oidc.User.changeset(Map.put(attrs, :user_id, claper_user.id))
-           |> Ecto.Changeset.put_change(:verified_at, oidc_now())
-           |> Repo.insert() do
-      {:ok, Repo.preload(identity, :user)}
-    else
-      _ -> {:error, :invalid_user}
-    end
+    in_oidc_transaction(fn ->
+      with {:ok, claper_user} <- get_user_by_email_or_create(email, attrs),
+           {:ok, claper_user} <- claim_unconfirmed_user(claper_user),
+           {:ok, identity} <-
+             %Accounts.Oidc.User{}
+             |> Accounts.Oidc.User.changeset(Map.put(attrs, :user_id, claper_user.id))
+             |> Ecto.Changeset.put_change(:verified_at, oidc_now())
+             |> Repo.insert() do
+        {:ok, Repo.preload(identity, :user)}
+      else
+        _ -> {:error, :invalid_user}
+      end
+    end)
   end
 
   defp update_oidc_identity(identity, attrs, opts \\ []) do
-    # Providers may omit the email claim on later sign-ins; keep the stored one.
-    attrs =
-      if valid_oidc_email?(attrs[:email]), do: attrs, else: Map.put(attrs, :email, identity.email)
+    in_oidc_transaction(fn ->
+      # Providers may omit the email claim on later sign-ins; keep the stored one.
+      attrs =
+        if valid_oidc_email?(attrs[:email]),
+          do: attrs,
+          else: Map.put(attrs, :email, identity.email)
 
-    changeset = Accounts.Oidc.User.changeset(identity, attrs)
+      changeset = Accounts.Oidc.User.changeset(identity, attrs)
 
-    changeset =
-      if opts[:verify],
-        do: Ecto.Changeset.put_change(changeset, :verified_at, oidc_now()),
-        else: changeset
+      changeset =
+        if opts[:verify],
+          do: Ecto.Changeset.put_change(changeset, :verified_at, oidc_now()),
+          else: changeset
 
-    with {:ok, _claper_user} <- fill_missing_user_names(identity.user, attrs),
-         {:ok, identity} <- Repo.update(changeset) do
-      {:ok, Repo.preload(identity, :user, force: true)}
-    else
-      _ -> {:error, :invalid_user}
+      with {:ok, claper_user} <- claim_unconfirmed_user(identity.user),
+           {:ok, _claper_user} <- fill_missing_user_names(claper_user, attrs),
+           {:ok, identity} <- Repo.update(changeset) do
+        {:ok, Repo.preload(identity, :user, force: true)}
+      else
+        _ -> {:error, :invalid_user}
+      end
+    end)
+  end
+
+  # The claim and the identity write commit or roll back together. The emailed
+  # confirmation already runs them inside the transaction opened by
+  # confirm_oidc_identity/2, and Ecto runs a nested transaction flat (no
+  # savepoint): opening another one there would add nothing, while a rollback
+  # inside it would abort the outer transaction that provides the atomicity.
+  defp in_oidc_transaction(fun) do
+    if Repo.in_transaction?(), do: fun.(), else: run_oidc_transaction(fun)
+  end
+
+  defp run_oidc_transaction(fun) do
+    Repo.transaction(fn -> unwrap_oidc_transaction(fun.()) end)
+    |> case do
+      {:ok, identity} -> {:ok, identity}
+      {:error, _reason} -> {:error, :invalid_user}
     end
   end
+
+  # Ecto.Multi rolls back on {:error, _}; a plain transaction needs the rollback
+  # spelled out so the caller's contract stays {:ok, identity} | {:error, :invalid_user}.
+  defp unwrap_oidc_transaction({:ok, identity}), do: identity
+  defp unwrap_oidc_transaction({:error, reason}), do: Repo.rollback(reason)
+
+  # Signing in through a provider proves the ownership of the email, which an
+  # unconfirmed registration never did: whoever registered it may not own the
+  # address. The account is confirmed, and the password and tokens issued
+  # before are revoked so that they cannot reach the owner's account.
+  defp claim_unconfirmed_user(%User{confirmed_at: nil} = user) do
+    changeset =
+      user
+      |> User.confirm_changeset()
+      |> User.password_changeset(%{
+        password: :crypto.strong_rand_bytes(32),
+        is_randomized_password: true
+      })
+
+    Ecto.Multi.new()
+    |> Ecto.Multi.update(:user, changeset)
+    |> Ecto.Multi.delete_all(:tokens, UserToken.user_and_contexts_query(user, :all))
+    |> Repo.transaction()
+    |> case do
+      {:ok, %{user: user}} -> {:ok, user}
+      {:error, _operation, reason, _changes} -> {:error, reason}
+    end
+  end
+
+  defp claim_unconfirmed_user(%User{} = user), do: {:ok, user}
 
   defp request_oidc_confirmation(attrs, email, confirmation_url_fun) do
     token = :crypto.strong_rand_bytes(32)
