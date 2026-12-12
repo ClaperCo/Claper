@@ -3773,7 +3773,7 @@ msgstr ""
 #: lib/claper_web/live/admin_live/lti_platform_live.html.heex
 #, elixir-autogen, elixir-format
 msgid "Client ID"
-msgstr ""
+msgstr "ID de Cliente"
 
 #: lib/claper_web/live/user_settings_live/show.html.heex
 #, elixir-autogen, elixir-format
@@ -3788,7 +3788,7 @@ msgstr ""
 #: lib/claper_web/live/admin_live/lti_platform_live.html.heex
 #, elixir-autogen, elixir-format
 msgid "Issuer"
-msgstr ""
+msgstr "Emisor"
 
 #: lib/claper_web/live/admin_live/lti_platform_live.html.heex
 #, elixir-autogen, elixir-format
@@ -4100,3 +4100,75 @@ msgid "This event ends automatically after %{count} day without activity."
 msgid_plural "This event ends automatically after %{count} days without activity."
 msgstr[0] "Este evento finaliza automáticamente tras %{count} día sin actividad."
 msgstr[1] "Este evento finaliza automáticamente tras %{count} días sin actividad."
+
+#: lib/claper/embeds/embed.ex
+#, elixir-autogen, elixir-format
+msgid "Please enter a valid link starting with http:// or https://"
+msgstr "Por favor, introduce un enlace válido que comience con http:// o https://"
+
+#: lib/claper_web/live/admin_live/event_live.html.heex
+#, elixir-autogen, elixir-format
+msgid "Are you sure you want to delete this event?"
+msgstr "¿Estás seguro de que quieres eliminar este evento?"
+
+#: lib/claper_web/live/admin_live/user_live.html.heex
+#, elixir-autogen, elixir-format
+msgid "Are you sure you want to delete this user?"
+msgstr "¿Estás seguro de que quieres eliminar este usuario?"
+
+#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
+#, elixir-autogen, elixir-format
+msgid "Client Secret"
+msgstr "Secreto de Cliente"
+
+#: lib/claper_web/live/admin_live/user_live.html.heex
+#, elixir-autogen, elixir-format
+msgid "Delete user"
+msgstr "Borrar usuario"
+
+#: lib/claper_web/live/admin_live/event_live.ex
+#, elixir-autogen, elixir-format
+msgid "Event deleted successfully"
+msgstr "Evento eliminado exitosamente"
+
+#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
+#, elixir-autogen, elixir-format
+msgid "Issuer URL"
+msgstr "URL del Emisor"
+
+#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
+#, elixir-autogen, elixir-format
+msgid "Redirect URI"
+msgstr "URI de Redirección"
+
+#: lib/claper_web/live/admin_live/oidc_provider_live.html.heex
+#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
+#, elixir-autogen, elixir-format
+msgid "Response Type"
+msgstr "Tipo de Respuesta"
+
+#: lib/claper_web/live/admin_live/oidc_provider_live.html.heex
+#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
+#, elixir-autogen, elixir-format
+msgid "Scope"
+msgstr "Alcance"
+
+#: lib/claper_web/live/admin_live/user_live.ex
+#, elixir-autogen, elixir-format
+msgid "User deleted successfully"
+msgstr "Usuario eliminado exitosamente"
+
+#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
+#, elixir-autogen, elixir-format, fuzzy
+msgid "Form Post"
+msgstr "Formularios"
+
+#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
+#, elixir-autogen, elixir-format, fuzzy
+msgid "Leave blank to keep the current secret"
+msgstr "Déjalo en blanco para conservar la clave actual"
+
+#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
+#, elixir-autogen, elixir-format, fuzzy
+msgid "Response Mode"
+msgstr "Tipo de Respuesta"

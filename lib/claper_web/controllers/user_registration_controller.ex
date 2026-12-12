@@ -6,7 +6,7 @@ defmodule ClaperWeb.UserRegistrationController do
   alias ClaperWeb.UserAuth
 
   def new(conn, _params) do
-    if account_creation_allowed?() do
+    if Accounts.account_creation_allowed?() do
       changeset = Accounts.change_user_registration(%User{})
       render(conn, "new.html", changeset: changeset)
     else
@@ -21,7 +21,7 @@ defmodule ClaperWeb.UserRegistrationController do
   end
 
   def create(conn, %{"user" => user_params}) do
-    if account_creation_allowed?() do
+    if Accounts.account_creation_allowed?() do
       do_create(conn, user_params)
     else
       conn
@@ -51,14 +51,6 @@ defmodule ClaperWeb.UserRegistrationController do
       {:error, %Ecto.Changeset{} = changeset} ->
         render(conn, "new.html", changeset: changeset)
     end
-  end
-
-  # Registering a new local password account is pointless once password login
-  # itself is disabled (OIDC-only), so that flag blocks account creation too,
-  # regardless of ENABLE_ACCOUNT_CREATION.
-  defp account_creation_allowed? do
-    Application.get_env(:claper, :enable_account_creation) and
-      !Application.get_env(:claper, :oidc)[:disable_password_login]
   end
 
   def delete(conn, _params) do
