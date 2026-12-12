@@ -428,6 +428,37 @@ defmodule Claper.AccountsTest do
       assert oidc_user.user.last_name == "Name"
     end
 
+    test "claims an unconfirmed local account on a verified sign-in" do
+      password = valid_user_password()
+      user = user_fixture(password: password)
+      assert is_nil(user.confirmed_at)
+      _token = Accounts.generate_user_session_token(user)
+      assert Repo.exists?(from t in UserToken, where: t.user_id == ^user.id)
+
+      assert {:ok, identity} = authenticate(oidc_user_attrs(%{email: user.email}))
+
+      assert identity.user.id == user.id
+      assert identity.user.confirmed_at
+      assert identity.user.is_randomized_password == true
+      assert is_nil(Accounts.get_user_by_email_and_password(user.email, password))
+      refute Repo.exists?(from t in UserToken, where: t.user_id == ^user.id)
+    end
+
+    test "leaves a confirmed local account untouched" do
+      password = valid_user_password()
+      user = confirmed_user_fixture(password: password)
+      assert user.confirmed_at
+      _token = Accounts.generate_user_session_token(user)
+
+      assert {:ok, identity} = authenticate(oidc_user_attrs(%{email: user.email}))
+
+      assert identity.user.id == user.id
+      assert identity.user.is_randomized_password != true
+      assert %User{id: id} = Accounts.get_user_by_email_and_password(user.email, password)
+      assert id == user.id
+      assert Repo.exists?(from t in UserToken, where: t.user_id == ^user.id)
+    end
+
     test "creates a new account when the previous account with that email was deleted" do
       deleted_user = user_fixture()
       assert {:ok, deleted_user} = Accounts.delete_user(deleted_user)

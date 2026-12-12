@@ -822,6 +822,7 @@ defmodule Claper.Accounts do
 
   defp create_verified_oidc_identity(attrs, email) do
     with {:ok, claper_user} <- get_user_by_email_or_create(email, attrs),
+         {:ok, claper_user} <- claim_unconfirmed_user(claper_user),
          {:ok, identity} <-
            %Accounts.Oidc.User{}
            |> Accounts.Oidc.User.changeset(Map.put(attrs, :user_id, claper_user.id))
@@ -845,13 +846,39 @@ defmodule Claper.Accounts do
         do: Ecto.Changeset.put_change(changeset, :verified_at, oidc_now()),
         else: changeset
 
-    with {:ok, _claper_user} <- fill_missing_user_names(identity.user, attrs),
+    with {:ok, claper_user} <- claim_unconfirmed_user(identity.user),
+         {:ok, _claper_user} <- fill_missing_user_names(claper_user, attrs),
          {:ok, identity} <- Repo.update(changeset) do
       {:ok, Repo.preload(identity, :user, force: true)}
     else
       _ -> {:error, :invalid_user}
     end
   end
+
+  # Signing in through a provider proves the ownership of the email, which an
+  # unconfirmed registration never did: whoever registered it may not own the
+  # address. The account is confirmed, and the password and tokens issued
+  # before are revoked so that they cannot reach the owner's account.
+  defp claim_unconfirmed_user(%User{confirmed_at: nil} = user) do
+    changeset =
+      user
+      |> User.confirm_changeset()
+      |> User.password_changeset(%{
+        password: :crypto.strong_rand_bytes(32),
+        is_randomized_password: true
+      })
+
+    Ecto.Multi.new()
+    |> Ecto.Multi.update(:user, changeset)
+    |> Ecto.Multi.delete_all(:tokens, UserToken.user_and_contexts_query(user, :all))
+    |> Repo.transaction()
+    |> case do
+      {:ok, %{user: user}} -> {:ok, user}
+      {:error, _operation, reason, _changes} -> {:error, reason}
+    end
+  end
+
+  defp claim_unconfirmed_user(%User{} = user), do: {:ok, user}
 
   defp request_oidc_confirmation(attrs, email, confirmation_url_fun) do
     token = :crypto.strong_rand_bytes(32)
