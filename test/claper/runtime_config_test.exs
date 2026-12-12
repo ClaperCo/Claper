@@ -70,7 +70,7 @@ defmodule Claper.RuntimeConfigTest do
   end
 
   for key <- ~w(OIDC_CLIENT_ID OIDC_CLIENT_SECRET), value <- [nil, "", " \t "] do
-    test "password login stays enabled and warns with #{key}=#{inspect(value)}" do
+    test "raw intent is kept and the environment warns with #{key}=#{inspect(value)}" do
       System.put_env("DISABLE_PASSWORD_LOGIN", "true")
 
       if is_nil(unquote(value)),
@@ -84,8 +84,8 @@ defmodule Claper.RuntimeConfigTest do
           assert oidc[:disable_password_login]
         end)
 
-      assert warning =~ "no OIDC provider is configured in the environment"
-      assert warning =~ "stays enabled."
+      assert warning =~ "OIDC is not enabled from the environment"
+      assert warning =~ "at least one active OIDC provider"
     end
   end
 
@@ -103,8 +103,35 @@ defmodule Claper.RuntimeConfigTest do
         assert oidc[:disable_password_login]
       end)
 
-    assert warning =~ "no OIDC provider is configured in the environment"
-    assert warning =~ "stays enabled."
+    assert warning =~ "OIDC is not enabled from the environment"
+    assert warning =~ "at least one active OIDC provider"
+  end
+
+  for value <- [nil, "false"] do
+    test "raw intent stays false with no env credentials, DISABLE_PASSWORD_LOGIN=#{inspect(value)}" do
+      if is_nil(unquote(value)),
+        do: System.delete_env("DISABLE_PASSWORD_LOGIN"),
+        else: System.put_env("DISABLE_PASSWORD_LOGIN", unquote(value))
+
+      System.delete_env("OIDC_CLIENT_ID")
+      System.delete_env("OIDC_CLIENT_SECRET")
+
+      assert capture_io(:stderr, fn ->
+               oidc = read_oidc_config()
+               refute oidc[:enabled]
+               refute oidc[:disable_password_login]
+             end) == ""
+    end
+  end
+
+  test "raw intent stays false with configured credentials and DISABLE_PASSWORD_LOGIN=false" do
+    System.put_env("DISABLE_PASSWORD_LOGIN", "false")
+
+    assert capture_io(:stderr, fn ->
+             oidc = read_oidc_config()
+             assert oidc[:enabled]
+             refute oidc[:disable_password_login]
+           end) == ""
   end
 
   defp read_oidc_config, do: read_claper_config()[:oidc]

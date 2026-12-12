@@ -170,19 +170,22 @@ oidc_enabled =
 
 # Raw administrator intent only. Do not read this key directly: the effective
 # decision must always go through Claper.Accounts.Oidc.password_login_disabled?/0,
-# which additionally requires at least one reachable provider (from the database
-# or from the environment). Otherwise DISABLE_PASSWORD_LOGIN alone would lock
-# everybody out, including the seeded default admin.
+# which additionally requires Claper.Accounts.Oidc.any_provider_enabled?/0: at
+# least one provider with `active == true` in the database, or `enabled: true` in
+# the `:oidc` environment configuration. Otherwise DISABLE_PASSWORD_LOGIN alone
+# would lock everybody out, including the seeded default admin.
 disable_password_login =
   get_var_from_path_or_env(config_dir, "DISABLE_PASSWORD_LOGIN", "false")
   |> String.to_existing_atom()
 
+# `oidc_enabled` reads the environment only, and at boot time the database is not
+# queried, so this message must claim nothing about the flag's effect. It states
+# the trigger condition and the single path left for the flag to act.
 if disable_password_login and not oidc_enabled do
   IO.warn(
-    "DISABLE_PASSWORD_LOGIN=true but no OIDC provider is configured in the environment " <>
-      "(OIDC_CLIENT_ID / OIDC_CLIENT_SECRET are missing or blank). " <>
-      "Password login is only disabled when at least one provider is usable, " <>
-      "from the database or from the environment; otherwise it stays enabled."
+    "DISABLE_PASSWORD_LOGIN=true, but OIDC_CLIENT_ID / OIDC_CLIENT_SECRET are missing or " <>
+      "blank, so OIDC is not enabled from the environment. Password login is then disabled " <>
+      "only when the database holds at least one active OIDC provider."
   )
 end
 

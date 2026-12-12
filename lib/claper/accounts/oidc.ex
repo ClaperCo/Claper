@@ -59,8 +59,13 @@ defmodule Claper.Accounts.Oidc do
   end
 
   @doc """
-  Returns true when at least one provider can be used to log in, either from the
-  database or from the legacy environment configuration.
+  Returns true when the database holds at least one provider with `active == true`,
+  or when the legacy environment configuration has `enabled: true` in
+  `config :claper, :oidc` (built from `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` in
+  `config/runtime.exs`).
+
+  This reads configuration only: it contacts no provider and says nothing about
+  whether one is reachable.
   """
   def any_provider_enabled? do
     list_active_providers() != [] or Application.get_env(:claper, :oidc)[:enabled] == true
@@ -148,12 +153,14 @@ defmodule Claper.Accounts.Oidc do
   end
 
   @doc """
-  True when the administrator asked for password login to be disabled and at
-  least one provider is available to log in with, from the database or from the
-  environment.
+  True when the administrator asked for password login to be disabled
+  (`DISABLE_PASSWORD_LOGIN`) and `any_provider_enabled?/0` is true: at least one
+  provider with `active == true` in the database, or `enabled: true` in the
+  `:oidc` environment configuration.
 
-  `DISABLE_PASSWORD_LOGIN` alone is not enough: with no provider reachable,
-  nobody, including the seeded default admin, could log in.
+  `DISABLE_PASSWORD_LOGIN` alone is not enough: with no active provider in the
+  database and OIDC not enabled from the environment, nobody, including the
+  seeded default admin, could log in.
   """
   def password_login_disabled? do
     requested?() and any_provider_enabled?()
@@ -161,8 +168,9 @@ defmodule Claper.Accounts.Oidc do
 
   # Raw administrator intent only (DISABLE_PASSWORD_LOGIN). Do not read this
   # config key directly: callers must go through `password_login_disabled?/0`,
-  # which additionally requires at least one reachable provider, from the
-  # database or from the environment.
+  # which additionally requires `any_provider_enabled?/0`: at least one provider
+  # with `active == true` in the database, or `enabled: true` in the `:oidc`
+  # environment configuration.
   defp requested? do
     Application.get_env(:claper, :oidc)[:disable_password_login] == true
   end
