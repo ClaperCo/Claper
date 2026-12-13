@@ -72,6 +72,16 @@ defmodule Claper.RuntimeConfigTest do
     refute Keyword.has_key?(read_claper_config(), :enable_account_creation)
   end
 
+  for key <- ~w(OIDC_CLIENT_ID OIDC_CLIENT_SECRET), value <- [nil, "", " \t "] do
+    test "OIDC stays disabled when #{key}=#{inspect(value)}" do
+      if is_nil(unquote(value)),
+        do: System.delete_env(unquote(key)),
+        else: System.put_env(unquote(key), unquote(value))
+
+      refute read_oidc_config()[:enabled]
+    end
+  end
+
   test "empty secret files override environment credentials", %{tmp_dir: tmp_dir} do
     File.write!(Path.join(tmp_dir, "OIDC_CLIENT_ID"), "")
     File.write!(Path.join(tmp_dir, "OIDC_CLIENT_SECRET"), "\n")
