@@ -89,9 +89,9 @@ defmodule Claper.Settings do
   A row cleared with `clear/1` (both `value` and `encrypted_value` nil) counts
   as absent, so clearing a setting hands it back to that default.
   """
-  def get_bool(key, env_value) when is_binary(key) and is_boolean(env_value) do
+  def get_bool(key, default) when is_binary(key) and is_boolean(default) do
     case get(key) do
-      nil -> env_value
+      nil -> default
       value -> value == "true"
     end
   end

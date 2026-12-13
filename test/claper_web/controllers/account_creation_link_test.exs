@@ -34,7 +34,7 @@ defmodule ClaperWeb.AccountCreationLinkTest do
     Application.put_env(
       :claper,
       :oidc,
-      Keyword.merge(oidc, enabled: false, disable_password_login: false)
+      Keyword.merge(oidc, enabled: false)
     )
 
     {:ok, _} = Settings.set("disable_password_login", "false")
@@ -89,10 +89,7 @@ defmodule ClaperWeb.AccountCreationLinkTest do
       Application.put_env(
         :claper,
         :oidc,
-        Keyword.merge(Application.get_env(:claper, :oidc),
-          enabled: true,
-          disable_password_login: false
-        )
+        Keyword.merge(Application.get_env(:claper, :oidc), enabled: true)
       )
 
       {:ok, _} = Settings.set("disable_password_login", "true")
