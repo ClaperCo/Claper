@@ -267,7 +267,7 @@ defmodule Claper.Accounts do
   Two switches gate it, and they are the same two the registration route uses:
 
     1. `Claper.Settings.enable_account_creation?/0`: the `enable_account_creation`
-       row in the database, with the environment as fallback while no row exists;
+       row in the database, `true` when no row exists;
     2. `Claper.Accounts.Oidc.password_login_disabled?/0` being false: registering a
        local password account is pointless on an installation that can only be
        entered through OIDC.

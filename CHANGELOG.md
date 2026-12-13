@@ -1,7 +1,15 @@
 ## v3.3.0
 
+### ⚠️ Breaking changes
+
+- `DISABLE_PASSWORD_LOGIN` and `ENABLE_ACCOUNT_CREATION` are no longer read: neither at boot nor at runtime, and neither is recorded in the database at start-up. Both switches live in the `global_configs` table only, and the administrator changes them from `/admin/settings`.
+- An installation whose environment or config file sets `DISABLE_PASSWORD_LOGIN=true` restarts with password login **enabled**. The switch is `false` until an administrator turns it on in `/admin/settings`.
+- An installation whose environment or config file sets `ENABLE_ACCOUNT_CREATION=false` restarts with account creation **enabled**, the default value.
+- The anti-lockout guard is unchanged: password login is only actually disabled while at least one OIDC provider is usable (an active provider in the admin panel, or OIDC enabled from the environment). With no usable provider, password login stays available.
+
 ### Upgrade notes
 
+- `DISABLE_PASSWORD_LOGIN` and `ENABLE_ACCOUNT_CREATION` are no longer read from the environment: set both from `/admin/settings` instead. An installation that relied on them starts with password login and account creation **enabled** until you do.
 - Terminating inactive events is disabled by default. Visits are only recorded from this version on, so before that many days have passed since the upgrade, an event in use without a recent slide change or message could be terminated. Enable it with `EVENT_INACTIVITY_DAYS=14` once 14 days have passed, after checking what the first run would do with `bin/claper rpc "IO.inspect(Claper.Workers.TerminateInactiveEvents.preview(14))"`.
 - Events inactive for more than a day beyond the delay are terminated without a recap email, so the first run doesn't email owners about all their old events.
 

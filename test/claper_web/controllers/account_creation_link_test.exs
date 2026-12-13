@@ -5,7 +5,8 @@ defmodule ClaperWeb.AccountCreationLinkTest do
   `Claper.Accounts.account_creation_allowed?/0` is false. The three templates that
   render the link — the login, confirmation and reset password pages — read the
   account creation switch at render time, so these tests pin the link to the STORED
-  value (the `global_configs` row), not to the environment variable it falls back to.
+  value (the `global_configs` row), the only source of the switch: the environment is
+  no longer read, so each test sets it to the opposite value to prove it is ignored.
 
   `async: false` on purpose: these tests write rows in `global_configs`, which the
   whole application reads.

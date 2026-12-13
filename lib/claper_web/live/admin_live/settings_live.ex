@@ -108,8 +108,6 @@ defmodule ClaperWeb.AdminLive.SettingsLive do
     |> assign(:disable_password_login, Settings.disable_password_login?())
     |> assign(:password_login_disabled, Claper.Accounts.Oidc.password_login_disabled?())
     |> assign(:enable_account_creation, Settings.enable_account_creation?())
-    |> assign(:disable_password_login_stored, Settings.get("disable_password_login") != nil)
-    |> assign(:enable_account_creation_stored, Settings.get("enable_account_creation") != nil)
     |> assign(:transcription_enabled, Settings.get("transcription_enabled") == "true")
     |> assign(:api_key_configured, Settings.get_transcription_api_key() != nil)
     |> assign(:default_language, Settings.get("transcription_default_language"))

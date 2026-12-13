@@ -80,19 +80,14 @@ defmodule Claper.Settings do
   end
 
   @doc """
-  Reads a boolean setting, with the environment as fallback.
+  Reads a boolean setting stored in `global_configs`.
 
-  Precedence:
-
-    1. a `global_configs` row for `key` whose value is not nil wins, and
-       `env_value` is ignored: the setting is true only when that value is
-       `"true"`;
-    2. otherwise `env_value`, the value derived from the environment, is
-       returned; it is also the documented default when the environment does
-       not set the variable.
+  A `global_configs` row for `key` whose value is not nil wins: the setting is
+  true only when that value is `"true"`. Otherwise the second argument, the
+  default, is returned.
 
   A row cleared with `clear/1` (both `value` and `encrypted_value` nil) counts
-  as absent, so clearing a setting hands control back to the environment.
+  as absent, so clearing a setting hands it back to that default.
   """
   def get_bool(key, env_value) when is_binary(key) and is_boolean(env_value) do
     case get(key) do
@@ -105,8 +100,7 @@ defmodule Claper.Settings do
   Raw administrator switch for disabling password login.
 
   The stored `disable_password_login` row wins when it exists; otherwise the
-  value of `DISABLE_PASSWORD_LOGIN` as read by `config/runtime.exs` applies.
-  Defaults to `false`.
+  constant default `false` applies.
 
   This is not the effective decision: always go through
   `Claper.Accounts.Oidc.password_login_disabled?/0`, which additionally
@@ -115,18 +109,17 @@ defmodule Claper.Settings do
   the seeded default admin, when no OIDC provider can be used.
   """
   def disable_password_login? do
-    get_bool("disable_password_login", env_disable_password_login?())
+    get_bool("disable_password_login", false)
   end
 
   @doc """
   Returns true when new accounts may be registered with a password.
 
   The stored `enable_account_creation` row wins when it exists; otherwise the
-  value of `ENABLE_ACCOUNT_CREATION` as read by `config/runtime.exs` applies.
-  Defaults to `true`.
+  constant default `true` applies.
   """
   def enable_account_creation? do
-    get_bool("enable_account_creation", env_enable_account_creation?())
+    get_bool("enable_account_creation", true)
   end
 
   @doc """
@@ -145,24 +138,16 @@ defmodule Claper.Settings do
   @doc """
   Seeds default settings. Inserts rows only if they don't exist.
 
-  `disable_password_login` and `enable_account_creation` are seeded from the
-  environment, so an upgraded installation keeps its current behaviour; an
-  existing row is never overwritten.
+  `disable_password_login` and `enable_account_creation` are not seeded: they
+  have a constant default and are stored the first time an administrator saves
+  the admin settings screen. An existing row is never overwritten.
   """
   def seed_defaults do
     defaults = [
       %{key: "transcription_enabled", value: "false"},
       %{key: "lti_enabled", value: "false"},
       %{key: "transcription_api_key"},
-      %{key: "transcription_default_language", value: nil},
-      %{
-        key: "disable_password_login",
-        value: if(env_disable_password_login?(), do: "true", else: "false")
-      },
-      %{
-        key: "enable_account_creation",
-        value: if(env_enable_account_creation?(), do: "true", else: "false")
-      }
+      %{key: "transcription_default_language", value: nil}
     ]
 
     Enum.each(defaults, fn attrs ->
@@ -174,14 +159,6 @@ defmodule Claper.Settings do
         |> Repo.insert!()
       end
     end)
-  end
-
-  defp env_disable_password_login? do
-    Application.get_env(:claper, :oidc)[:disable_password_login] == true
-  end
-
-  defp env_enable_account_creation? do
-    Application.get_env(:claper, :enable_account_creation) == true
   end
 
   defp secret_key do

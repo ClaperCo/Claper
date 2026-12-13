@@ -65,15 +65,6 @@ end
 
 max_file_size = get_int_from_path_or_env(config_dir, "MAX_FILE_SIZE_MB", 15)
 
-# Fallback only: the effective value is Claper.Settings.enable_account_creation?/0.
-# This environment value applies while no `enable_account_creation` row exists in
-# `global_configs`; Claper.Settings.seed_defaults/0 records it there at boot. Once
-# the row exists the database wins, and the administrator changes the value from
-# /admin/settings.
-enable_account_creation =
-  get_var_from_path_or_env(config_dir, "ENABLE_ACCOUNT_CREATION", "true")
-  |> String.to_existing_atom()
-
 email_confirmation =
   get_var_from_path_or_env(config_dir, "EMAIL_CONFIRMATION", "false")
   |> String.to_existing_atom()
@@ -173,31 +164,6 @@ oidc_enabled =
     is_binary(value) and String.trim(value) != ""
   end)
 
-# Fallback only for the raw administrator intent: this environment value applies
-# while no `disable_password_login` row exists in `global_configs`;
-# Claper.Settings.seed_defaults/0 records it there at boot. Once the row exists the
-# database wins, and the administrator changes the value from /admin/settings.
-# Do not read this key directly: the effective decision must always go through
-# Claper.Accounts.Oidc.password_login_disabled?/0, which additionally requires
-# Claper.Accounts.Oidc.any_provider_enabled?/0: at least one provider with
-# `active == true` in the database, or `enabled: true` in the `:oidc` environment
-# configuration. Otherwise the flag alone would lock everybody out, including the
-# seeded default admin.
-disable_password_login =
-  get_var_from_path_or_env(config_dir, "DISABLE_PASSWORD_LOGIN", "false")
-  |> String.to_existing_atom()
-
-# `oidc_enabled` reads the environment only, and at boot time the database is not
-# queried, so this message must claim nothing about the flag's effect. It states
-# the trigger condition and the single path left for the flag to act.
-if disable_password_login and not oidc_enabled do
-  IO.warn(
-    "DISABLE_PASSWORD_LOGIN=true, but OIDC_CLIENT_ID / OIDC_CLIENT_SECRET are missing or " <>
-      "blank, so OIDC is not enabled from the environment. Password login is then disabled " <>
-      "only when the database holds at least one active OIDC provider."
-  )
-end
-
 allow_unlink_external_provider =
   get_var_from_path_or_env(config_dir, "ALLOW_UNLINK_EXTERNAL_PROVIDER", "true")
   |> String.to_existing_atom()
@@ -244,7 +210,6 @@ config :claper, :oidc,
   logo_url: oidc_logo_url,
   property_mappings: oidc_property_mappings,
   auto_redirect_login: oidc_auto_redirect_login,
-  disable_password_login: disable_password_login,
   trust_email_verified: oidc_trust_email_verified
 
 if config_env() != :test do
@@ -273,7 +238,6 @@ config :claper, ClaperWeb.Endpoint,
   secure_cookie: secure_cookie
 
 config :claper,
-  enable_account_creation: enable_account_creation,
   email_confirmation: email_confirmation,
   allow_unlink_external_provider: allow_unlink_external_provider,
   logout_redirect_url: logout_redirect_url,

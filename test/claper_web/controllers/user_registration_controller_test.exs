@@ -22,12 +22,6 @@ defmodule ClaperWeb.UserRegistrationControllerTest do
     privacy_url = Application.get_env(:claper, :privacy_url)
     oidc = Application.get_env(:claper, :oidc)
 
-    Application.put_env(
-      :claper,
-      :oidc,
-      Keyword.put(oidc, :disable_password_login, false)
-    )
-
     on_exit(fn ->
       Application.put_env(:claper, :enable_account_creation, enable_account_creation)
       Application.put_env(:claper, :email_confirmation, email_confirmation)
@@ -41,8 +35,6 @@ defmodule ClaperWeb.UserRegistrationControllerTest do
 
   describe "GET /users/register" do
     test "renders the registration page when account creation is enabled", %{conn: conn} do
-      Application.put_env(:claper, :enable_account_creation, true)
-
       conn = get(conn, ~p"/users/register")
       response = html_response(conn, 200)
 
@@ -56,7 +48,8 @@ defmodule ClaperWeb.UserRegistrationControllerTest do
     end
 
     test "redirects to the home page when account creation is disabled", %{conn: conn} do
-      Application.put_env(:claper, :enable_account_creation, false)
+      Application.put_env(:claper, :enable_account_creation, true)
+      {:ok, _} = Settings.set("enable_account_creation", "false")
 
       conn = get(conn, ~p"/users/register")
 
@@ -65,7 +58,6 @@ defmodule ClaperWeb.UserRegistrationControllerTest do
     end
 
     test "redirects authenticated users away from registration", %{conn: conn} do
-      Application.put_env(:claper, :enable_account_creation, true)
       user = confirmed_user_fixture()
 
       conn = conn |> log_in_user(user) |> get(~p"/users/register")
@@ -76,7 +68,6 @@ defmodule ClaperWeb.UserRegistrationControllerTest do
     test "shows the legal notice when both TERMS_URL and PRIVACY_URL are configured", %{
       conn: conn
     } do
-      Application.put_env(:claper, :enable_account_creation, true)
       Application.put_env(:claper, :terms_url, "https://example.com/terms")
       Application.put_env(:claper, :privacy_url, "https://example.com/privacy")
 
@@ -89,7 +80,6 @@ defmodule ClaperWeb.UserRegistrationControllerTest do
     end
 
     test "hides the legal notice when only TERMS_URL is configured", %{conn: conn} do
-      Application.put_env(:claper, :enable_account_creation, true)
       Application.put_env(:claper, :terms_url, "https://example.com/terms")
       Application.put_env(:claper, :privacy_url, nil)
 
@@ -101,7 +91,6 @@ defmodule ClaperWeb.UserRegistrationControllerTest do
     end
 
     test "hides the legal notice when only PRIVACY_URL is configured", %{conn: conn} do
-      Application.put_env(:claper, :enable_account_creation, true)
       Application.put_env(:claper, :terms_url, nil)
       Application.put_env(:claper, :privacy_url, "https://example.com/privacy")
 
@@ -113,7 +102,6 @@ defmodule ClaperWeb.UserRegistrationControllerTest do
     end
 
     test "hides the legal notice when neither URL is configured", %{conn: conn} do
-      Application.put_env(:claper, :enable_account_creation, true)
       Application.put_env(:claper, :terms_url, nil)
       Application.put_env(:claper, :privacy_url, nil)
 
@@ -129,7 +117,6 @@ defmodule ClaperWeb.UserRegistrationControllerTest do
       test "ignores injected privileges with email confirmation #{confirmation_required}", %{
         conn: conn
       } do
-        Application.put_env(:claper, :enable_account_creation, true)
         Application.put_env(:claper, :email_confirmation, unquote(confirmation_required))
 
         admin_role =
@@ -185,17 +172,19 @@ defmodule ClaperWeb.UserRegistrationControllerTest do
     for {account_creation, password_login_disabled} <- [{false, false}, {true, true}] do
       test "rejects registration with account creation #{account_creation} and password login disabled #{password_login_disabled}",
            %{conn: conn} do
-        Application.put_env(:claper, :enable_account_creation, unquote(account_creation))
+        Application.put_env(:claper, :enable_account_creation, not unquote(account_creation))
         Application.put_env(:claper, :email_confirmation, false)
 
         Application.put_env(
           :claper,
           :oidc,
-          Keyword.merge(Application.get_env(:claper, :oidc),
-            enabled: true,
-            disable_password_login: unquote(password_login_disabled)
-          )
+          Keyword.put(Application.get_env(:claper, :oidc), :enabled, true)
         )
+
+        {:ok, _} = Settings.set("enable_account_creation", to_string(unquote(account_creation)))
+
+        {:ok, _} =
+          Settings.set("disable_password_login", to_string(unquote(password_login_disabled)))
 
         get_conn = get(conn, ~p"/users/register")
         assert redirected_to(get_conn) == "/"
@@ -222,8 +211,6 @@ defmodule ClaperWeb.UserRegistrationControllerTest do
     end
 
     test "re-renders the page with errors for invalid data", %{conn: conn} do
-      Application.put_env(:claper, :enable_account_creation, true)
-
       conn =
         post(conn, ~p"/users/register", %{
           "user" => %{
@@ -241,7 +228,6 @@ defmodule ClaperWeb.UserRegistrationControllerTest do
     end
 
     test "creates and logs in the user when email confirmation is disabled", %{conn: conn} do
-      Application.put_env(:claper, :enable_account_creation, true)
       Application.put_env(:claper, :email_confirmation, false)
 
       email = unique_user_email()
@@ -265,7 +251,6 @@ defmodule ClaperWeb.UserRegistrationControllerTest do
     end
 
     test "shows the account created notice in the visitor's language", %{conn: conn} do
-      Application.put_env(:claper, :enable_account_creation, true)
       Application.put_env(:claper, :email_confirmation, false)
 
       conn =
@@ -287,7 +272,6 @@ defmodule ClaperWeb.UserRegistrationControllerTest do
     test "creates the user and redirects to confirmation when email confirmation is enabled", %{
       conn: conn
     } do
-      Application.put_env(:claper, :enable_account_creation, true)
       Application.put_env(:claper, :email_confirmation, true)
 
       email = unique_user_email()
@@ -316,7 +300,6 @@ defmodule ClaperWeb.UserRegistrationControllerTest do
 
   describe "GET /users/register with stored authentication settings" do
     test "is blocked when the stored enable_account_creation row is false", %{conn: conn} do
-      Application.put_env(:claper, :enable_account_creation, true)
       {:ok, _} = Settings.set("enable_account_creation", "false")
 
       conn = get(conn, ~p"/users/register")
@@ -328,7 +311,6 @@ defmodule ClaperWeb.UserRegistrationControllerTest do
     test "is blocked when stored rows disable password login and a provider is active", %{
       conn: conn
     } do
-      Application.put_env(:claper, :enable_account_creation, false)
       {:ok, _} = Settings.set("enable_account_creation", "true")
       {:ok, _} = Settings.set("disable_password_login", "true")
       {:ok, _provider} = Oidc.create_provider(@provider)
@@ -344,7 +326,6 @@ defmodule ClaperWeb.UserRegistrationControllerTest do
     } do
       oidc = Application.get_env(:claper, :oidc)
       Application.put_env(:claper, :oidc, Keyword.put(oidc, :enabled, false))
-      Application.put_env(:claper, :enable_account_creation, false)
       {:ok, _} = Settings.set("enable_account_creation", "true")
       {:ok, _} = Settings.set("disable_password_login", "true")
 

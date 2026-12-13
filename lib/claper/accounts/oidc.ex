@@ -159,8 +159,8 @@ defmodule Claper.Accounts.Oidc do
   environment configuration.
 
   The request is `Claper.Settings.disable_password_login?/0`: the
-  `disable_password_login` database row when it exists, otherwise
-  `DISABLE_PASSWORD_LOGIN` as read by `config/runtime.exs`.
+  `disable_password_login` database row when it exists, otherwise the
+  constant default `false`.
 
   That request alone is not enough: with no active provider in the database
   and OIDC not enabled from the environment, nobody, including the seeded
@@ -171,7 +171,7 @@ defmodule Claper.Accounts.Oidc do
   end
 
   # Raw administrator intent only: the `disable_password_login` database row when
-  # it exists, otherwise DISABLE_PASSWORD_LOGIN as read by `config/runtime.exs`.
+  # it exists, otherwise the constant default `false`.
   # Do not read it directly: callers must go through `password_login_disabled?/0`,
   # which additionally requires `any_provider_enabled?/0`: at least one provider
   # with `active == true` in the database, or `enabled: true` in the `:oidc`

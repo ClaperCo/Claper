@@ -3,6 +3,8 @@ defmodule ClaperWeb.UserSessionControllerTest do
 
   import Claper.AccountsFixtures
 
+  alias Claper.Settings
+
   setup do
     %{user: user_fixture()}
   end
@@ -20,7 +22,7 @@ defmodule ClaperWeb.UserSessionControllerTest do
     end
   end
 
-  describe "GET /users/log_in with DISABLE_PASSWORD_LOGIN" do
+  describe "GET /users/log_in with the stored disable_password_login switch" do
     setup do
       oidc = Application.get_env(:claper, :oidc)
       on_exit(fn -> Application.put_env(:claper, :oidc, oidc) end)
@@ -34,10 +36,11 @@ defmodule ClaperWeb.UserSessionControllerTest do
         Keyword.merge(Application.get_env(:claper, :oidc),
           enabled: true,
           client_id: "test-client",
-          client_secret: "test-secret",
-          disable_password_login: true
+          client_secret: "test-secret"
         )
       )
+
+      {:ok, _} = Settings.set("disable_password_login", "true")
 
       conn = get(conn, ~p"/users/log_in")
       response = html_response(conn, 200)
@@ -56,10 +59,11 @@ defmodule ClaperWeb.UserSessionControllerTest do
         Keyword.merge(Application.get_env(:claper, :oidc),
           enabled: false,
           client_id: nil,
-          client_secret: nil,
-          disable_password_login: false
+          client_secret: nil
         )
       )
+
+      {:ok, _} = Settings.set("disable_password_login", "false")
 
       conn = get(conn, ~p"/users/log_in")
       response = html_response(conn, 200)
@@ -67,7 +71,7 @@ defmodule ClaperWeb.UserSessionControllerTest do
     end
   end
 
-  describe "POST /users/log_in with DISABLE_PASSWORD_LOGIN" do
+  describe "POST /users/log_in with the stored disable_password_login switch" do
     setup do
       oidc = Application.get_env(:claper, :oidc)
       on_exit(fn -> Application.put_env(:claper, :oidc, oidc) end)
@@ -81,10 +85,11 @@ defmodule ClaperWeb.UserSessionControllerTest do
         Keyword.merge(Application.get_env(:claper, :oidc),
           enabled: true,
           client_id: "test-client",
-          client_secret: "test-secret",
-          disable_password_login: true
+          client_secret: "test-secret"
         )
       )
+
+      {:ok, _} = Settings.set("disable_password_login", "true")
 
       conn =
         post(conn, ~p"/users/log_in", %{

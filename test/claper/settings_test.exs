@@ -35,7 +35,7 @@ defmodule Claper.SettingsTest do
     end
   end
 
-  describe "boolean settings with environment fallback" do
+  describe "authentication switches read from the database only" do
     setup do
       oidc = Application.get_env(:claper, :oidc)
       enable_account_creation = Application.get_env(:claper, :enable_account_creation)
@@ -53,7 +53,27 @@ defmodule Claper.SettingsTest do
       :ok
     end
 
-    test "a stored disable_password_login row wins over the environment" do
+    test "without a row, the environment does not drive disable_password_login" do
+      put_env_disable_password_login(true)
+      refute Settings.disable_password_login?()
+
+      put_env_disable_password_login(false)
+      refute Settings.disable_password_login?()
+
+      assert Settings.get("disable_password_login") == nil
+    end
+
+    test "without a row, the environment does not drive enable_account_creation" do
+      Application.put_env(:claper, :enable_account_creation, false)
+      assert Settings.enable_account_creation?()
+
+      Application.put_env(:claper, :enable_account_creation, true)
+      assert Settings.enable_account_creation?()
+
+      assert Settings.get("enable_account_creation") == nil
+    end
+
+    test "a stored disable_password_login row wins and the environment is ignored" do
       put_env_disable_password_login(true)
       {:ok, _} = Settings.set("disable_password_login", "false")
       refute Settings.disable_password_login?()
@@ -63,26 +83,7 @@ defmodule Claper.SettingsTest do
       assert Settings.disable_password_login?()
     end
 
-    test "without a row, disable_password_login follows the environment and is seeded" do
-      put_env_disable_password_login(true)
-      assert Settings.disable_password_login?()
-
-      Settings.seed_defaults()
-      assert Settings.get("disable_password_login") == "true"
-      assert Settings.disable_password_login?()
-    end
-
-    test "without a row, disable_password_login keeps today's default" do
-      # config/runtime.exs reads DISABLE_PASSWORD_LOGIN with the default "false",
-      # so an installation that sets nothing keeps its previous behaviour. With no
-      # stored row the accessor returns that environment value: there is no third
-      # source of truth.
-      put_env_disable_password_login(false)
-
-      refute Settings.disable_password_login?()
-    end
-
-    test "a stored enable_account_creation row wins over the environment" do
+    test "a stored enable_account_creation row wins and the environment is ignored" do
       Application.put_env(:claper, :enable_account_creation, true)
       {:ok, _} = Settings.set("enable_account_creation", "false")
       refute Settings.enable_account_creation?()
@@ -92,25 +93,55 @@ defmodule Claper.SettingsTest do
       assert Settings.enable_account_creation?()
     end
 
-    test "without a row, enable_account_creation follows the environment and is seeded" do
+    test "a row cleared with clear/1 returns to the constant default, not to the environment" do
+      {:ok, _} = Settings.set("disable_password_login", "true")
+      {:ok, _} = Settings.set("enable_account_creation", "false")
+      assert Settings.disable_password_login?()
+      refute Settings.enable_account_creation?()
+
+      # The opposite of each constant default: reading the environment would flip
+      # both assertions below.
+      put_env_disable_password_login(true)
       Application.put_env(:claper, :enable_account_creation, false)
-      refute Settings.enable_account_creation?()
 
-      Settings.seed_defaults()
-      assert Settings.get("enable_account_creation") == "false"
-      refute Settings.enable_account_creation?()
-    end
+      {:ok, _} = Settings.clear("disable_password_login")
+      {:ok, _} = Settings.clear("enable_account_creation")
 
-    test "without a row, enable_account_creation keeps today's default" do
-      # config/runtime.exs reads ENABLE_ACCOUNT_CREATION with the default "true".
-      Application.put_env(:claper, :enable_account_creation, true)
-
+      refute Settings.disable_password_login?()
       assert Settings.enable_account_creation?()
     end
 
-    test "seed_defaults/0 is idempotent" do
+    test "seed_defaults/0 creates the other defaults but not the authentication switches" do
+      Repo.delete_all(
+        from c in GlobalConfig,
+          where:
+            c.key in [
+              "transcription_enabled",
+              "lti_enabled",
+              "transcription_api_key",
+              "transcription_default_language"
+            ]
+      )
+
       put_env_disable_password_login(true)
       Application.put_env(:claper, :enable_account_creation, false)
+
+      Settings.seed_defaults()
+
+      assert rows("disable_password_login") == []
+      assert rows("enable_account_creation") == []
+
+      assert Settings.get("transcription_enabled") == "false"
+      assert Settings.get("lti_enabled") == "false"
+      assert [%GlobalConfig{}] = rows("transcription_api_key")
+      assert [%GlobalConfig{}] = rows("transcription_default_language")
+    end
+
+    test "seed_defaults/0 is idempotent and never touches a stored value" do
+      {:ok, _} = Settings.set("disable_password_login", "true")
+      {:ok, _} = Settings.set("enable_account_creation", "false")
+      put_env_disable_password_login(false)
+      Application.put_env(:claper, :enable_account_creation, true)
 
       Settings.seed_defaults()
       Settings.seed_defaults()
@@ -119,29 +150,26 @@ defmodule Claper.SettingsTest do
       assert [%GlobalConfig{value: "false"}] = rows("enable_account_creation")
     end
 
-    test "seed_defaults/0 never overwrites a stored value" do
+    test "after seed_defaults/0, environment variables are honoured by nothing" do
+      system_env =
+        Map.new(["DISABLE_PASSWORD_LOGIN", "ENABLE_ACCOUNT_CREATION"], &{&1, System.get_env(&1)})
+
+      on_exit(fn ->
+        Enum.each(system_env, fn
+          {key, nil} -> System.delete_env(key)
+          {key, value} -> System.put_env(key, value)
+        end)
+      end)
+
+      System.put_env("DISABLE_PASSWORD_LOGIN", "true")
+      System.put_env("ENABLE_ACCOUNT_CREATION", "false")
       put_env_disable_password_login(true)
-      Application.put_env(:claper, :enable_account_creation, true)
-      {:ok, _} = Settings.set("disable_password_login", "false")
-      {:ok, _} = Settings.set("enable_account_creation", "false")
+      Application.put_env(:claper, :enable_account_creation, false)
 
       Settings.seed_defaults()
 
-      assert [%GlobalConfig{value: "false"}] = rows("disable_password_login")
-      assert [%GlobalConfig{value: "false"}] = rows("enable_account_creation")
-    end
-
-    test "a row cleared with clear/1 falls back to the environment" do
-      put_env_disable_password_login(true)
-      Application.put_env(:claper, :enable_account_creation, false)
-      {:ok, _} = Settings.set("disable_password_login", "false")
-      {:ok, _} = Settings.set("enable_account_creation", "true")
-
-      {:ok, _} = Settings.clear("disable_password_login")
-      {:ok, _} = Settings.clear("enable_account_creation")
-
-      assert Settings.disable_password_login?()
-      refute Settings.enable_account_creation?()
+      refute Settings.disable_password_login?()
+      assert Settings.enable_account_creation?()
     end
   end
 end

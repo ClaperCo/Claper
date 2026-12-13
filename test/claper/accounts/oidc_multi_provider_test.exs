@@ -5,6 +5,7 @@ defmodule Claper.Accounts.OidcMultiProviderTest do
   alias Claper.Accounts.Oidc.Provider
   alias Claper.Accounts.Oidc.ProviderLoader
   alias Claper.Accounts.Oidc.WorkerSupervisor
+  alias Claper.Settings
 
   defp provider_attrs(attrs \\ %{}) do
     Map.merge(
@@ -100,11 +101,8 @@ defmodule Claper.Accounts.OidcMultiProviderTest do
       original = Application.get_env(:claper, :oidc)
       on_exit(fn -> Application.put_env(:claper, :oidc, original) end)
 
-      Application.put_env(
-        :claper,
-        :oidc,
-        Keyword.put(original, :disable_password_login, true)
-      )
+      Application.put_env(:claper, :oidc, Keyword.put(original, :enabled, false))
+      {:ok, _} = Settings.set("disable_password_login", "true")
 
       refute Oidc.password_login_disabled?()
 

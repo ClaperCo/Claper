@@ -171,14 +171,6 @@
                 "Password login stays enabled: no OIDC provider is active in the database and OIDC is not enabled from the environment."
               )}
             </p>
-            <p
-              :if={not @disable_password_login_stored}
-              class="block w-full whitespace-normal break-words text-xs text-base-content/60"
-            >
-              {gettext(
-                "This value currently comes from the environment. Saving stores it in the database."
-              )}
-            </p>
           </div>
         </label>
       </div>
@@ -199,14 +191,6 @@
             </span>
             <p class="block w-full whitespace-normal break-words text-xs text-base-content/60">
               {gettext("When disabled, new users cannot register with an email and a password.")}
-            </p>
-            <p
-              :if={not @enable_account_creation_stored}
-              class="block w-full whitespace-normal break-words text-xs text-base-content/60"
-            >
-              {gettext(
-                "This value currently comes from the environment. Saving stores it in the database."
-              )}
             </p>
           </div>
         </label>
