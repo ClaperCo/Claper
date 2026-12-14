@@ -61,6 +61,9 @@ defmodule Claper.Accounts.Oidc.Provider do
     |> validate_format(:slug, ~r/^[a-z0-9]+(-[a-z0-9]+)*$/,
       message: "must contain lowercase letters, digits and single hyphens"
     )
+    # /users/auth/confirm and /users/auth/confirm/:token are literal routes above the
+    # /users/auth/:provider wildcard, so a provider slugged "confirm" would be unreachable.
+    |> validate_exclusion(:slug, ["confirm"], message: "is reserved")
     |> validate_format(:issuer, ~r/^https?:\/\//, message: "must start with http:// or https://")
     |> validate_format(:redirect_uri, ~r/^https?:\/\//,
       message: "must start with http:// or https://"

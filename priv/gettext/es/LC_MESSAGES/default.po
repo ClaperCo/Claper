@@ -1056,6 +1056,7 @@ msgstr "Por favor, introduce un enlace válido de %{provider}"
 msgid "Please enter valid HTML content with an iframe tag"
 msgstr "Por favor, introduce contenido HTML válido con una etiqueta iframe"
 
+#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
 #: lib/claper_web/live/embed_live/form_component.html.heex
 #, elixir-autogen, elixir-format
 msgid "Provider"
@@ -1443,11 +1444,6 @@ msgstr "Un código único para que los participantes se unan a este evento"
 msgid "A unique name for this event"
 msgstr "Un nombre único para este evento"
 
-#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
-#, elixir-autogen, elixir-format
-msgid "A unique name to identify this OIDC provider"
-msgstr "Un nombre único para identificar este proveedor OIDC"
-
 #: lib/claper_web/live/admin_live/user_live/form_component.ex
 #, elixir-autogen, elixir-format
 msgid "Account is confirmed and active"
@@ -1661,11 +1657,6 @@ msgstr "Expira el"
 msgid "File selected"
 msgstr "Archivo seleccionado"
 
-#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
-#, elixir-autogen, elixir-format
-msgid "How the authorization response should be returned (defaults to 'query')"
-msgstr "Cómo debe devolverse la respuesta de autorización (por defecto 'query')"
-
 #: lib/claper_web/live/admin_live/oidc_provider_live.html.heex
 #, elixir-autogen, elixir-format
 msgid "Inactive"
@@ -1731,11 +1722,6 @@ msgstr "No expirado"
 msgid "Not started"
 msgstr "No iniciado"
 
-#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
-#, elixir-autogen, elixir-format
-msgid "OAuth 2.0 response type (defaults to 'code')"
-msgstr "Tipo de respuesta OAuth 2.0 (por defecto 'code')"
-
 #: lib/claper_web/live/admin_live/oidc_provider_live.html.heex
 #, elixir-autogen, elixir-format
 msgid "OIDC Provider"
@@ -1748,14 +1734,10 @@ msgstr "Detalles del Proveedor OIDC"
 
 #: lib/claper_web/live/admin_live/oidc_provider_live.ex
 #: lib/claper_web/live/admin_live/oidc_provider_live.html.heex
+#: lib/claper_web/templates/layout/admin_app.html.heex
 #, elixir-autogen, elixir-format
 msgid "OIDC Providers"
 msgstr "Proveedores OIDC"
-
-#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
-#, elixir-autogen, elixir-format
-msgid "OIDC scopes to request (defaults to 'openid email profile')"
-msgstr "Alcances OIDC a solicitar (por defecto 'openid email profile')"
 
 #: lib/claper_web/live/admin_live/dashboard_live.html.heex
 #: lib/claper_web/live/admin_live/event_live.html.heex
@@ -1848,16 +1830,6 @@ msgstr "Iniciado el"
 msgid "Status"
 msgstr "Estado"
 
-#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
-#, elixir-autogen, elixir-format
-msgid "The OIDC issuer URL (must start with http:// or https://)"
-msgstr "La URL del emisor OIDC (debe comenzar con http:// o https://)"
-
-#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
-#, elixir-autogen, elixir-format
-msgid "The callback URL for your application (must start with http:// or https://)"
-msgstr "La URL de callback para tu aplicación (debe comenzar con http:// o https://)"
-
 #: lib/claper_web/live/admin_live/event_live/form_component.ex
 #, elixir-autogen, elixir-format
 msgid "The user who owns this event (required)"
@@ -1937,21 +1909,11 @@ msgstr "Usuarios"
 msgid "When this event expires (optional)"
 msgstr "Cuándo expira este evento (opcional)"
 
-#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
-#, elixir-autogen, elixir-format
-msgid "Whether this provider is currently active and available for authentication"
-msgstr "Si este proveedor está activo y disponible para autenticación"
-
 #: lib/claper_web/live/admin_live/event_live.html.heex
 #: lib/claper_web/live/event_live/manage.html.heex
 #, elixir-autogen, elixir-format
 msgid "attendees"
 msgstr "asistentes"
-
-#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
-#, elixir-autogen, elixir-format
-msgid "https://example.com"
-msgstr "https://example.com"
 
 #: lib/claper_web/live/admin_live/dashboard_live.html.heex
 #, elixir-autogen, elixir-format
@@ -2154,6 +2116,7 @@ msgstr "Sin ajustes disponibles para esta interacción"
 msgid "No slide available"
 msgstr "Sin diapositiva disponible"
 
+#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
 #: lib/claper_web/live/event_live/manage_slide_preview_component.ex
 #, elixir-autogen, elixir-format
 msgid "Preview"
@@ -2929,6 +2892,7 @@ msgstr "Volver al inicio de sesión"
 msgid "Log in or create account"
 msgstr "Entrar o crear cuenta"
 
+#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
 #: lib/claper_web/templates/user_session/new.html.heex
 #, elixir-autogen, elixir-format
 msgid "Log in with %{provider}"
@@ -4101,67 +4065,25 @@ msgid_plural "This event ends automatically after %{count} days without activity
 msgstr[0] "Este evento finaliza automáticamente tras %{count} día sin actividad."
 msgstr[1] "Este evento finaliza automáticamente tras %{count} días sin actividad."
 
-#: lib/claper/embeds/embed.ex
+#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
 #, elixir-autogen, elixir-format
-msgid "Please enter a valid link starting with http:// or https://"
-msgstr "Por favor, introduce un enlace válido que comience con http:// o https://"
+msgid "Advanced"
+msgstr ""
 
-#: lib/claper_web/live/admin_live/event_live.html.heex
+#: lib/claper_web/templates/error/csrf_error.html.heex
 #, elixir-autogen, elixir-format
-msgid "Are you sure you want to delete this event?"
-msgstr "¿Estás seguro de que quieres eliminar este evento?"
-
-#: lib/claper_web/live/admin_live/user_live.html.heex
-#, elixir-autogen, elixir-format
-msgid "Are you sure you want to delete this user?"
-msgstr "¿Estás seguro de que quieres eliminar este usuario?"
+msgid "Authentication error"
+msgstr ""
 
 #: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
 #, elixir-autogen, elixir-format
-msgid "Client Secret"
-msgstr "Secreto de Cliente"
-
-#: lib/claper_web/live/admin_live/user_live.html.heex
-#, elixir-autogen, elixir-format
-msgid "Delete user"
-msgstr "Borrar usuario"
-
-#: lib/claper_web/live/admin_live/event_live.ex
-#, elixir-autogen, elixir-format
-msgid "Event deleted successfully"
-msgstr "Evento eliminado exitosamente"
+msgid "Connection"
+msgstr ""
 
 #: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
 #, elixir-autogen, elixir-format
-msgid "Issuer URL"
-msgstr "URL del Emisor"
-
-#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
-#, elixir-autogen, elixir-format
-msgid "Redirect URI"
-msgstr "URI de Redirección"
-
-#: lib/claper_web/live/admin_live/oidc_provider_live.html.heex
-#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
-#, elixir-autogen, elixir-format
-msgid "Response Type"
-msgstr "Tipo de Respuesta"
-
-#: lib/claper_web/live/admin_live/oidc_provider_live.html.heex
-#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
-#, elixir-autogen, elixir-format
-msgid "Scope"
-msgstr "Alcance"
-
-#: lib/claper_web/live/admin_live/user_live.ex
-#, elixir-autogen, elixir-format
-msgid "User deleted successfully"
-msgstr "Usuario eliminado exitosamente"
-
-#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
-#, elixir-autogen, elixir-format, fuzzy
-msgid "Form Post"
-msgstr "Formularios"
+msgid "General"
+msgstr ""
 
 #: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
 #, elixir-autogen, elixir-format, fuzzy
@@ -4169,6 +4091,71 @@ msgid "Leave blank to keep the current secret"
 msgstr "Déjalo en blanco para conservar la clave actual"
 
 #: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
-#, elixir-autogen, elixir-format, fuzzy
-msgid "Response Mode"
-msgstr "Tipo de Respuesta"
+#, elixir-autogen, elixir-format
+msgid "Login button"
+msgstr ""
+
+#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
+#, elixir-autogen, elixir-format
+msgid "Logo URL"
+msgstr ""
+
+#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
+#, elixir-autogen, elixir-format
+msgid "Position"
+msgstr ""
+
+#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
+#, elixir-autogen, elixir-format
+msgid "Register this URL at your provider"
+msgstr ""
+
+#: lib/claper_web/live/admin_live/form_field_component.ex
+#, elixir-autogen, elixir-format
+msgid "Show or hide"
+msgstr ""
+
+#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
+#, elixir-autogen, elixir-format
+msgid "Slug"
+msgstr ""
+
+#: lib/claper_web/live/admin_live/settings_live.html.heex
+#, elixir-autogen, elixir-format
+msgid "Authentication Settings"
+msgstr ""
+
+#: lib/claper_web/live/admin_live/settings_live.html.heex
+#, elixir-autogen, elixir-format
+msgid "Before turning this on, make sure an OIDC account you control already has the admin role, or nobody will be able to administer this instance."
+msgstr ""
+
+#: lib/claper_web/live/admin_live/settings_live.html.heex
+#, elixir-autogen, elixir-format
+msgid "Disable password login"
+msgstr ""
+
+#: lib/claper_web/live/admin_live/settings_live.html.heex
+#, elixir-autogen, elixir-format
+msgid "Enable account creation"
+msgstr ""
+
+#: lib/claper_web/live/admin_live/settings_live.html.heex
+#, elixir-autogen, elixir-format
+msgid "Password login stays enabled: no active OIDC provider is configured."
+msgstr ""
+
+#: lib/claper_web/live/admin_live/settings_live.html.heex
+#, elixir-autogen, elixir-format
+msgid "Users can only log in with an OIDC provider. Password registration is blocked too."
+msgstr ""
+
+#: lib/claper_web/live/admin_live/settings_live.html.heex
+#, elixir-autogen, elixir-format
+msgid "When disabled, new users cannot register with an email and a password."
+msgstr ""
+
+#: lib/claper_web/controllers/user_oidc_auth.ex
+#, elixir-autogen, elixir-format
+msgid "your provider"
+msgstr ""

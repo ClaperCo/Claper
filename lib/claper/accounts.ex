@@ -760,13 +760,12 @@ defmodule Claper.Accounts do
   @doc """
   Signs in an OIDC identity, which is bound to a local account by issuer and subject.
 
-  Returns `{:ok, oidc_user}` for a verified binding, or for a new identity when
-  `email_verified: true`, meaning the provider asserted a verified email and the
-  administrator chose to trust that assertion. Otherwise nothing is linked:
-  a single-use link valid for 15 minutes is emailed and
-  `{:confirmation_sent, browser_secret}` is returned. The initiating browser must
-  keep the secret and present it with the emailed token to
-  `confirm_oidc_identity/2`. Unverified bindings are confirmed once through the
+  Returns `{:ok, oidc_user}` only for a binding that is already verified
+  (`verified_at` is set). In every other case nothing is linked: a single-use
+  link valid for 15 minutes is emailed and `{:confirmation_sent, browser_secret}`
+  is returned. The initiating browser must keep the secret and present it with
+  the emailed token to `confirm_oidc_identity/2`, which returns `{:ok, oidc_user}`
+  once the link is consumed. Unverified bindings are confirmed once through the
   bound account's email.
   """
   def authenticate_oidc_identity(attrs, confirmation_url_fun)
@@ -813,10 +812,10 @@ defmodule Claper.Accounts do
   defp authenticate_new_oidc_identity(attrs, confirmation_url_fun) do
     email = attrs[:email]
 
-    cond do
-      not valid_oidc_email?(email) -> {:error, :missing_email}
-      attrs[:email_verified] == true -> create_verified_oidc_identity(attrs, email)
-      true -> request_oidc_confirmation(attrs, email, confirmation_url_fun)
+    if valid_oidc_email?(email) do
+      request_oidc_confirmation(attrs, email, confirmation_url_fun)
+    else
+      {:error, :missing_email}
     end
   end
 
@@ -827,9 +826,6 @@ defmodule Claper.Accounts do
 
       identity.verified_at ->
         update_oidc_identity(identity, attrs)
-
-      attrs[:email_verified] == true and attrs[:email] == identity.user.email ->
-        update_oidc_identity(identity, attrs, verify: true)
 
       true ->
         request_oidc_confirmation(attrs, identity.user.email, confirmation_url_fun)

@@ -43,6 +43,13 @@ defmodule Claper.Accounts.OidcMultiProviderTest do
                changeset.errors[:slug]
     end
 
+    test "the slug confirm is reserved, whether derived or explicit" do
+      for attrs <- [%{name: "Confirm"}, %{slug: "confirm"}] do
+        assert {:error, changeset} = Oidc.create_provider(provider_attrs(attrs))
+        assert {"is reserved", _} = changeset.errors[:slug]
+      end
+    end
+
     test "a duplicated slug is reported as a changeset error, not as a database error" do
       assert {:ok, _provider} = Oidc.create_provider(provider_attrs())
 

@@ -392,6 +392,8 @@ defmodule ClaperWeb.UserOidcAuth do
   end
 
   defp identity_attrs(provider, token, claims) do
+    # The provider's email_verified claim is deliberately not propagated: an
+    # identity's first sign-in always goes through the emailed confirmation.
     %{
       sub: claims["sub"],
       issuer: claims["iss"],
@@ -399,9 +401,6 @@ defmodule ClaperWeb.UserOidcAuth do
       first_name: claims["given_name"],
       last_name: claims["family_name"],
       email: claims["email"],
-      # A provider's email_verified claim is never trusted: a first sign-in
-      # that would link to an existing account goes through the emailed confirmation.
-      email_verified: false,
       provider: provider_name(provider),
       expires_at: claims["exp"] |> DateTime.from_unix!() |> DateTime.to_naive(),
       id_token: token.id_token,
