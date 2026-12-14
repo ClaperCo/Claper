@@ -3,6 +3,7 @@ defmodule ClaperWeb.UserSessionControllerTest do
 
   import Claper.AccountsFixtures
 
+  alias Claper.Accounts.Oidc
   alias Claper.Settings
 
   setup do
@@ -23,72 +24,42 @@ defmodule ClaperWeb.UserSessionControllerTest do
   end
 
   describe "GET /users/log_in with the stored disable_password_login switch" do
-    setup do
-      oidc = Application.get_env(:claper, :oidc)
-      on_exit(fn -> Application.put_env(:claper, :oidc, oidc) end)
-      :ok
-    end
-
-    test "hides the password form when disabled and OIDC is enabled", %{conn: conn} do
-      Application.put_env(
-        :claper,
-        :oidc,
-        Keyword.merge(Application.get_env(:claper, :oidc),
-          enabled: true,
-          client_id: "test-client",
-          client_secret: "test-secret"
-        )
-      )
-
+    test "hides the password form when disabled and a provider is stored", %{conn: conn} do
+      provider = stored_provider(%{})
       {:ok, _} = Settings.set("disable_password_login", "true")
 
-      conn = get(conn, ~p"/users/log_in")
-      response = html_response(conn, 200)
+      response = conn |> get(~p"/users/log_in") |> html_response(200)
+
       refute response =~ "type=\"password\""
       refute response =~ "href=\"/users/reset_password\""
       refute response =~ "href=\"/users/register\""
-      assert response =~ "href=\"/users/oidc\""
+      assert response =~ "href=\"/users/auth/#{provider.slug}\""
     end
 
-    test "shows the password form when password login is enabled", %{
+    test "keeps the password form when the switch is on but no provider is stored", %{
       conn: conn
     } do
-      Application.put_env(
-        :claper,
-        :oidc,
-        Keyword.merge(Application.get_env(:claper, :oidc),
-          enabled: false,
-          client_id: nil,
-          client_secret: nil
-        )
-      )
+      {:ok, _} = Settings.set("disable_password_login", "true")
 
+      response = conn |> get(~p"/users/log_in") |> html_response(200)
+
+      assert response =~ "Email address"
+    end
+
+    test "keeps the password form when the switch is off", %{conn: conn} do
+      stored_provider(%{})
       {:ok, _} = Settings.set("disable_password_login", "false")
 
-      conn = get(conn, ~p"/users/log_in")
-      response = html_response(conn, 200)
+      response = conn |> get(~p"/users/log_in") |> html_response(200)
+
       assert response =~ "Email address"
     end
   end
 
   describe "POST /users/log_in with the stored disable_password_login switch" do
-    setup do
-      oidc = Application.get_env(:claper, :oidc)
-      on_exit(fn -> Application.put_env(:claper, :oidc, oidc) end)
-      :ok
-    end
-
-    test "redirects to OIDC instead of checking the password", %{conn: conn, user: user} do
-      Application.put_env(
-        :claper,
-        :oidc,
-        Keyword.merge(Application.get_env(:claper, :oidc),
-          enabled: true,
-          client_id: "test-client",
-          client_secret: "test-secret"
-        )
-      )
-
+    test "redirects to the first stored provider, in position order", %{conn: conn, user: user} do
+      stored_provider(%{name: "Second", issuer: "https://second.invalid", position: 2})
+      first = stored_provider(%{name: "First", issuer: "https://first.invalid", position: 1})
       {:ok, _} = Settings.set("disable_password_login", "true")
 
       conn =
@@ -96,7 +67,7 @@ defmodule ClaperWeb.UserSessionControllerTest do
           "user" => %{"email" => user.email, "password" => valid_user_password()}
         })
 
-      assert redirected_to(conn) == "/users/oidc"
+      assert redirected_to(conn) == "/users/auth/#{first.slug}"
       refute get_session(conn, :user_token)
     end
   end
@@ -152,5 +123,23 @@ defmodule ClaperWeb.UserSessionControllerTest do
       assert redirected_to(conn) == "/"
       refute get_session(conn, :user_token)
     end
+  end
+
+  defp stored_provider(attrs) do
+    {:ok, provider} =
+      Oidc.create_provider(
+        Map.merge(
+          %{
+            name: "Google",
+            issuer: "https://issuer.invalid",
+            client_id: "client-id",
+            client_secret: "client-secret",
+            redirect_uri: "http://localhost:4000/users/auth/google/callback"
+          },
+          attrs
+        )
+      )
+
+    provider
   end
 end

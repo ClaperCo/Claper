@@ -1,6 +1,4 @@
 defmodule ClaperWeb.UserOidcAuthRouteTest do
-  # async: false because the auto redirect test rewrites the global :oidc
-  # configuration, which concurrent cases must not observe.
   use ClaperWeb.ConnCase, async: false
 
   alias Claper.Accounts.Oidc
@@ -57,18 +55,6 @@ defmodule ClaperWeb.UserOidcAuthRouteTest do
       assert {second, _} = :binary.match(body, "Log in with Second")
       assert first < second
     end
-
-    test "auto redirects to the first provider when asked", %{conn: conn} do
-      original = Application.get_env(:claper, :oidc)
-      on_exit(fn -> Application.put_env(:claper, :oidc, original) end)
-      Application.put_env(:claper, :oidc, Keyword.put(original, :auto_redirect_login, true))
-
-      {:ok, provider} = Oidc.create_provider(@provider)
-
-      conn = get(conn, "/users/log_in")
-
-      assert redirected_to(conn) == "/users/auth/#{provider.slug}"
-    end
   end
 
   describe "the login route" do
@@ -77,12 +63,6 @@ defmodule ClaperWeb.UserOidcAuthRouteTest do
 
       assert response(conn, 400) =~ "unknown or disabled provider"
       assert Plug.Conn.get_resp_header(conn, "location") == []
-    end
-
-    test "the legacy route refuses when no provider is configured", %{conn: conn} do
-      conn = get(conn, "/users/oidc")
-
-      assert response(conn, 400) =~ "no OIDC provider is configured"
     end
 
     test "a provider whose configuration worker is not running is reported, not crashed", %{

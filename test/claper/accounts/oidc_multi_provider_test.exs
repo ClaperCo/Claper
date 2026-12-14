@@ -97,11 +97,7 @@ defmodule Claper.Accounts.OidcMultiProviderTest do
       refute Oidc.password_login_disabled?()
     end
 
-    test "is only disabled when a provider is reachable" do
-      original = Application.get_env(:claper, :oidc)
-      on_exit(fn -> Application.put_env(:claper, :oidc, original) end)
-
-      Application.put_env(:claper, :oidc, Keyword.put(original, :enabled, false))
+    test "is only disabled while a provider is stored" do
       {:ok, _} = Settings.set("disable_password_login", "true")
 
       refute Oidc.password_login_disabled?()
@@ -129,13 +125,6 @@ defmodule Claper.Accounts.OidcMultiProviderTest do
 
     test "whereis/1 returns nil when no worker runs" do
       assert WorkerSupervisor.whereis("nope") == nil
-    end
-
-    test "the legacy provider is not started when a stored provider serves the same issuer" do
-      {:ok, _provider} = Oidc.create_provider(provider_attrs(%{issuer: "https://corp.example"}))
-
-      assert :ok = WorkerSupervisor.start_legacy_provider("https://corp.example")
-      assert WorkerSupervisor.whereis("default") == nil
     end
 
     test "stop_all/0 is a no-op when nothing runs" do

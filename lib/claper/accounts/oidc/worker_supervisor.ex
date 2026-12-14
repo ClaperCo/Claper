@@ -18,7 +18,6 @@ defmodule Claper.Accounts.Oidc.WorkerSupervisor do
   alias Claper.Accounts.Oidc.Provider
 
   @worker_prefix "Claper.OidcProviderConfig"
-  @legacy_slug "default"
 
   def start_link(opts \\ []) do
     DynamicSupervisor.start_link(__MODULE__, opts, name: __MODULE__)
@@ -38,18 +37,6 @@ defmodule Claper.Accounts.Oidc.WorkerSupervisor do
   Starts the configuration worker of a provider, unless it already runs.
   """
   def start_provider(%Provider{} = provider), do: start(provider.slug, provider.issuer)
-
-  @doc """
-  Starts the provider described by the environment variables under the `default`
-  slug, unless a configured provider already serves the same issuer.
-  """
-  def start_legacy_provider(issuer) when is_binary(issuer) do
-    if Enum.any?(Claper.Accounts.Oidc.list_active_providers(), &(&1.issuer == issuer)) do
-      :ok
-    else
-      start(@legacy_slug, issuer)
-    end
-  end
 
   @doc """
   Stops the configuration worker of a provider.

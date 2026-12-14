@@ -2,18 +2,22 @@
 
 ### ⚠️ Breaking changes
 
+- The legacy OpenID Connect provider configured through the `OIDC_*` environment variables is gone: none of those variables is read at boot any more, no provider is built from them, and the `/users/oidc` and `/users/oidc/callback` routes no longer exist. An installation that configured its OIDC only through those variables **loses its OIDC sign-in** and must recreate its provider in `/admin/oidc_providers`. The email-confirmation endpoints, which serve every provider, moved from `/users/oidc/confirm*` to `/users/auth/confirm*`.
+- OIDC providers now live in the `oidc_providers` table only. An administrator adds, edits and disables them from `/admin/oidc_providers`, and each active provider gets its own button on the login page.
+- `OIDC_PROPERTY_MAPPINGS` and `OIDC_TRUST_EMAIL_VERIFIED` are gone with the rest. Stored providers never read the mapping (so `roles`, `organization` and `photo_url` were already empty for them), and a provider's `email_verified` claim is no longer trusted by any switch: a first sign-in that would link to an existing account goes through the emailed confirmation.
 - `DISABLE_PASSWORD_LOGIN` and `ENABLE_ACCOUNT_CREATION` are no longer read: neither at boot nor at runtime, and neither is recorded in the database at start-up. Both switches live in the `global_configs` table only, and the administrator changes them from `/admin/settings`.
 - An installation whose environment or config file sets `DISABLE_PASSWORD_LOGIN=true` restarts with password login **enabled**. The switch is `false` until an administrator turns it on in `/admin/settings`.
 - An installation whose environment or config file sets `ENABLE_ACCOUNT_CREATION=false` restarts with account creation **enabled**, the default value.
-- The `disable_password_login` switch only takes effect while at least one OIDC provider is **configured**: an active provider in the admin panel, or OIDC enabled from the environment. With no provider **configured**, the setting has no effect and password login stays available.
+- The `disable_password_login` switch only takes effect while at least one OIDC provider is **active in the database**. With no active provider, the setting has no effect and password login stays available.
 
 ### Upgrade notes
 
 - `DISABLE_PASSWORD_LOGIN` and `ENABLE_ACCOUNT_CREATION` are no longer read from the environment: set both from `/admin/settings` instead. An installation that relied on them starts with password login and account creation **enabled** until you do.
+- The `OIDC_*` variables and `.env.sample`'s OIDC block are gone. Recreate your provider in `/admin/oidc_providers` before upgrading: an instance whose only OIDC configuration was the environment loses that sign-in.
 
 ### Features
 
-- Configure OIDC providers from the admin panel (`/admin/oidc_providers`): several providers can be active at once, each with its own issuer and credentials. (#276)
+- Configure OIDC providers from the admin panel (`/admin/oidc_providers`): several providers can be active at once, each with its own issuer and credentials, all stored in the database. (#276)
 - Password login and account creation are switches in `/admin/settings`, stored in the database. (#276)
 
 ## v3.3.0

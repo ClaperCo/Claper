@@ -553,7 +553,7 @@ defmodule Claper.AccountsTest do
   defp authenticate(attrs) do
     Accounts.authenticate_oidc_identity(attrs, fn token ->
       send(self(), {:oidc_confirmation_token, token})
-      "https://claper.test/users/oidc/confirm/#{token}"
+      "https://claper.test/users/auth/confirm/#{token}"
     end)
   end
 

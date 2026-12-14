@@ -5,41 +5,20 @@ defmodule ClaperWeb.UserSessionController do
   alias Claper.Accounts.Oidc
   alias ClaperWeb.UserAuth
 
-  def new(conn, _params) do
-    oidc_auto_redirect_login = Application.get_env(:claper, :oidc)[:auto_redirect_login]
+  def new(conn, _params), do: render_login(conn, nil)
 
-    conn
-    |> redirect_to_login(oidc_auto_redirect_login)
-  end
-
-  # Auto redirect on: go straight to the first configured provider, from the
-  # database when one is stored there, from the environment otherwise.
-  defp redirect_to_login(conn, true) do
+  # Auto redirect on: go straight to the first configured provider.
+  defp redirect_to_first_provider(conn) do
     case Oidc.list_active_providers() do
       [provider | _rest] -> redirect(conn, to: "/users/auth/#{provider.slug}")
-      [] -> redirect_to_legacy_provider_or_render(conn)
-    end
-  end
-
-  defp redirect_to_login(conn, false), do: render_login(conn, nil)
-
-  defp redirect_to_legacy_provider_or_render(conn) do
-    if Application.get_env(:claper, :oidc)[:enabled] do
-      redirect(conn, to: "/users/oidc")
-    else
-      render_login(conn, nil)
+      [] -> render_login(conn, nil)
     end
   end
 
   defp render_login(conn, error_message) do
-    oidc = Application.get_env(:claper, :oidc)
-
     render(conn, "new.html",
       error_message: error_message,
       oidc_providers: Oidc.list_active_providers(),
-      oidc_provider_name: oidc[:provider_name],
-      oidc_logo_url: oidc[:logo_url],
-      oidc_enabled: oidc[:enabled],
       password_login_disabled: Oidc.password_login_disabled?()
     )
   end
@@ -52,7 +31,7 @@ defmodule ClaperWeb.UserSessionController do
   # end
   def create(conn, %{"user" => user_params}) do
     if Oidc.password_login_disabled?() do
-      redirect_to_login(conn, true)
+      redirect_to_first_provider(conn)
     else
       do_create(conn, user_params)
     end

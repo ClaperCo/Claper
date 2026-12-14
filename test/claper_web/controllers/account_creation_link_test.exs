@@ -13,6 +13,7 @@ defmodule ClaperWeb.AccountCreationLinkTest do
   """
   use ClaperWeb.ConnCase, async: false
 
+  alias Claper.Accounts.Oidc
   alias Claper.Settings
 
   @register_link ~s(href="/users/register")
@@ -22,20 +23,10 @@ defmodule ClaperWeb.AccountCreationLinkTest do
 
   setup do
     enable_account_creation = Application.get_env(:claper, :enable_account_creation)
-    oidc = Application.get_env(:claper, :oidc)
 
     on_exit(fn ->
       Application.put_env(:claper, :enable_account_creation, enable_account_creation)
-      Application.put_env(:claper, :oidc, oidc)
     end)
-
-    # Password login stays usable and no OIDC provider is active, so the only
-    # variable under test is the account creation switch.
-    Application.put_env(
-      :claper,
-      :oidc,
-      Keyword.merge(oidc, enabled: false)
-    )
 
     {:ok, _} = Settings.set("disable_password_login", "false")
     Settings.clear("enable_account_creation")
@@ -85,12 +76,15 @@ defmodule ClaperWeb.AccountCreationLinkTest do
       assert conn |> get("/users/confirm") |> html_response(200) =~ @register_link
       assert conn |> get("/users/reset_password") |> html_response(200) =~ @register_link
 
-      # The anti-lockout guard needs a usable provider, hence `enabled: true`.
-      Application.put_env(
-        :claper,
-        :oidc,
-        Keyword.merge(Application.get_env(:claper, :oidc), enabled: true)
-      )
+      # The anti-lockout guard needs an active provider, so store one.
+      {:ok, _provider} =
+        Oidc.create_provider(%{
+          name: "Google",
+          issuer: "https://issuer.invalid",
+          client_id: "client-id",
+          client_secret: "client-secret",
+          redirect_uri: "http://localhost:4000/users/auth/google/callback"
+        })
 
       {:ok, _} = Settings.set("disable_password_login", "true")
 

@@ -3,9 +3,8 @@ defmodule ClaperWeb.UserOidcAuth do
     Plug for OpenID Connect authentication.
 
     A provider is addressed by its slug, so an instance can offer several of them
-    at once: `/users/auth/google`, `/users/auth/entra`, and so on. The legacy
-    `/users/oidc` routes keep working and use the provider described by the
-    `OIDC_*` environment variables, under the `default` slug.
+    at once: `/users/auth/google`, `/users/auth/entra`, and so on. Providers are
+    stored in the database and managed from `/admin/oidc_providers`.
   """
   alias Claper.Accounts
   alias Claper.Accounts.Oidc
@@ -18,7 +17,6 @@ defmodule ClaperWeb.UserOidcAuth do
 
   require Logger
 
-  @legacy_slug "default"
   @session_slug :oidc_provider_slug
   @pending_key "oidc_pending_confirmation"
   @pending_provider_key :oidc_pending_provider_name
@@ -133,7 +131,7 @@ defmodule ClaperWeb.UserOidcAuth do
   end
 
   defp authenticate_identity(conn, provider, attrs) do
-    case Accounts.authenticate_oidc_identity(attrs, &url(~p"/users/oidc/confirm/#{&1}")) do
+    case Accounts.authenticate_oidc_identity(attrs, &url(~p"/users/auth/confirm/#{&1}")) do
       {:ok, oidc_user} ->
         UserAuth.log_in_user(conn, oidc_user.user)
 
@@ -141,7 +139,7 @@ defmodule ClaperWeb.UserOidcAuth do
         conn
         |> put_session(@pending_key, browser_secret)
         |> put_session(@pending_provider_key, provider_name(provider))
-        |> redirect(to: ~p"/users/oidc/confirm")
+        |> redirect(to: ~p"/users/auth/confirm")
 
       {:error, reason} ->
         authentication_failed(conn, provider, reason)
@@ -187,14 +185,9 @@ defmodule ClaperWeb.UserOidcAuth do
     )
   end
 
-  # Resolves the provider named in the URL, or the one configured through the
-  # environment when the request comes from the legacy route.
-  defp fetch_provider(_conn, %{"provider" => @legacy_slug}), do: legacy_provider()
-
+  # Resolves the provider named in the URL.
   defp fetch_provider(_conn, %{"provider" => slug}) when is_binary(slug),
     do: database_provider(slug)
-
-  defp fetch_provider(_conn, _params), do: legacy_provider()
 
   defp database_provider(slug) do
     {:ok, Oidc.get_active_provider_by_slug!(slug)}
@@ -202,33 +195,7 @@ defmodule ClaperWeb.UserOidcAuth do
     Ecto.NoResultsError -> {:error, "unknown or disabled provider: #{slug}"}
   end
 
-  defp legacy_provider do
-    config = config()
-
-    if config[:enabled] do
-      {:ok,
-       %{
-         slug: @legacy_slug,
-         name: config[:provider_name],
-         issuer: config[:issuer],
-         client_id: config[:client_id],
-         client_secret: config[:client_secret],
-         scopes: config[:scopes],
-         redirect_uri: "#{base_url()}/users/oidc/callback",
-         property_mappings: config[:property_mappings]
-       }}
-    else
-      {:error, "no OIDC provider is configured"}
-    end
-  end
-
   defp provider_scopes(%Provider{scope: scope}), do: String.split(scope || "", " ", trim: true)
-  defp provider_scopes(%{scopes: scopes}), do: scopes
-
-  # Property mappings stay a global setting: the claim names of an IdP are an
-  # instance-wide convention, not a per-provider one.
-  defp provider_mappings(%Provider{}), do: config()[:property_mappings]
-  defp provider_mappings(%{property_mappings: mappings}), do: mappings
 
   # A stored provider carries the redirect URI its admin registered. A blank one
   # falls back to the route of that provider.
@@ -239,21 +206,16 @@ defmodule ClaperWeb.UserOidcAuth do
     end
   end
 
-  defp provider_redirect_uri(%{redirect_uri: redirect_uri}), do: redirect_uri
-
   @doc """
   The URL Claper serves the authorization response of a stored provider on.
   """
   def callback_url(slug), do: "#{base_url()}/users/auth/#{slug}/callback"
 
   defp provider_name(%Provider{name: name}), do: name
-  defp provider_name(%{name: name}), do: name
 
-  # Les pages de confirmation sont atteintes après que la session OIDC a été vidée :
-  # le fournisseur effectif y est donc relu depuis la session, avec la configuration
-  # d'environnement en repli (route historique `/users/oidc`).
+  # The pages are reached after the OIDC session is cleared, so the provider is read back from the session.
   defp confirmation_provider_name(conn) do
-    get_session(conn, @pending_provider_key) || config()[:provider_name]
+    get_session(conn, @pending_provider_key) || gettext("your provider")
   end
 
   defp check_provider_session(conn, provider) do
@@ -395,10 +357,6 @@ defmodule ClaperWeb.UserOidcAuth do
     |> render("csrf_error.html", %{error: "Authentication failed: #{to_string(message)}"})
   end
 
-  defp config do
-    Application.get_env(:claper, :oidc)
-  end
-
   defp base_url do
     Application.get_env(:claper, ClaperWeb.Endpoint)[:base_url]
   end
@@ -434,8 +392,6 @@ defmodule ClaperWeb.UserOidcAuth do
   end
 
   defp identity_attrs(provider, token, claims) do
-    mappings = provider_mappings(provider) || %{}
-
     %{
       sub: claims["sub"],
       issuer: claims["iss"],
@@ -443,18 +399,15 @@ defmodule ClaperWeb.UserOidcAuth do
       first_name: claims["given_name"],
       last_name: claims["family_name"],
       email: claims["email"],
-      # The provider's claim only counts when an administrator trusts it.
-      email_verified:
-        config()[:trust_email_verified] == true and claims["email_verified"] == true,
+      # A provider's email_verified claim is never trusted: a first sign-in
+      # that would link to an existing account goes through the emailed confirmation.
+      email_verified: false,
       provider: provider_name(provider),
       expires_at: claims["exp"] |> DateTime.from_unix!() |> DateTime.to_naive(),
       id_token: token.id_token,
       access_token: token.access_token,
       refresh_token: token.refresh_token,
-      groups: claims["groups"],
-      roles: claims[mappings["roles"]],
-      organization: claims[mappings["organization"]],
-      photo_url: claims[mappings["photo_url"]]
+      groups: claims["groups"]
     }
   end
 end

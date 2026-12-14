@@ -30,7 +30,7 @@ defmodule ClaperWeb.UserOidcAuthTest do
     assert {:confirmation_sent, secret} =
              Accounts.authenticate_oidc_identity(attrs, fn token ->
                send(self(), {:oidc_confirmation_token, token})
-               "https://claper.test/users/oidc/confirm/#{token}"
+               "https://claper.test/users/auth/confirm/#{token}"
              end)
 
     assert_received {:oidc_confirmation_token, token}
@@ -38,12 +38,12 @@ defmodule ClaperWeb.UserOidcAuthTest do
   end
 
   test "a link opened without the initiating browser session never signs in", ctx do
-    assert redirected_to(get(ctx.conn, ~p"/users/oidc/confirm")) == ~p"/users/log_in"
+    assert redirected_to(get(ctx.conn, ~p"/users/auth/confirm")) == ~p"/users/log_in"
 
-    assert html_response(get(ctx.conn, ~p"/users/oidc/confirm/#{ctx.token}"), 400) =~
+    assert html_response(get(ctx.conn, ~p"/users/auth/confirm/#{ctx.token}"), 400) =~
              "different browser"
 
-    conn = post(ctx.conn, ~p"/users/oidc/confirm/#{ctx.token}")
+    conn = post(ctx.conn, ~p"/users/auth/confirm/#{ctx.token}")
 
     assert html_response(conn, 400) =~ "different browser"
     refute get_session(conn, :user_token)
@@ -57,38 +57,37 @@ defmodule ClaperWeb.UserOidcAuthTest do
         @pending_provider_key => "Entra ID"
       })
 
-    # « OpenID Connect » est le nom du fournisseur configuré par l'environnement :
-    # il ne doit plus apparaître quand un autre fournisseur a servi la connexion.
-    assert html_response(get(conn, ~p"/users/oidc/confirm"), 200) =~ "Entra ID"
-    refute html_response(get(conn, ~p"/users/oidc/confirm"), 200) =~ "OpenID Connect"
+    assert html_response(get(conn, ~p"/users/auth/confirm"), 200) =~ "Entra ID"
+    refute html_response(get(conn, ~p"/users/auth/confirm"), 200) =~ "your provider"
 
-    assert html_response(get(conn, ~p"/users/oidc/confirm/#{ctx.token}"), 200) =~ "Entra ID"
+    assert html_response(get(conn, ~p"/users/auth/confirm/#{ctx.token}"), 200) =~ "Entra ID"
   end
 
-  test "the confirmation pages fall back to the configured provider name", ctx do
+  test "the confirmation pages fall back to a generic provider name when the session carries none",
+       ctx do
     conn = init_test_session(ctx.conn, %{@pending_key => ctx.secret})
 
-    assert html_response(get(conn, ~p"/users/oidc/confirm"), 200) =~ "OpenID Connect"
+    assert html_response(get(conn, ~p"/users/auth/confirm"), 200) =~ "your provider"
   end
 
   test "the initiating browser confirms through a CSRF-protected form", ctx do
     conn = init_test_session(ctx.conn, %{@pending_key => ctx.secret})
 
-    assert html_response(get(conn, ~p"/users/oidc/confirm"), 200) =~ "Check your email"
+    assert html_response(get(conn, ~p"/users/auth/confirm"), 200) =~ "Check your email"
 
-    page = get(conn, ~p"/users/oidc/confirm/#{ctx.token}")
+    page = get(conn, ~p"/users/auth/confirm/#{ctx.token}")
     html = html_response(page, 200)
     assert Accounts.get_all_oidc_users_by_email(ctx.user.email) == []
 
     assert_error_sent 403, fn ->
-      page |> recycle() |> enforce_csrf() |> post(~p"/users/oidc/confirm/#{ctx.token}")
+      page |> recycle() |> enforce_csrf() |> post(~p"/users/auth/confirm/#{ctx.token}")
     end
 
     confirmed =
       page
       |> recycle()
       |> enforce_csrf()
-      |> post(~p"/users/oidc/confirm/#{ctx.token}", %{"_csrf_token" => hidden(html)})
+      |> post(~p"/users/auth/confirm/#{ctx.token}", %{"_csrf_token" => hidden(html)})
 
     assert redirected_to(confirmed) == ~p"/events"
     assert session_user(confirmed).id == ctx.user.id
