@@ -2,19 +2,14 @@
 
 ### ⚠️ Breaking changes
 
-- The legacy OpenID Connect provider configured through the `OIDC_*` environment variables is gone: none of those variables is read at boot any more, no provider is built from them, and the `/users/oidc` and `/users/oidc/callback` routes no longer exist. An installation that configured its OIDC only through those variables **loses its OIDC sign-in** and must recreate its provider in `/admin/oidc_providers`. The email-confirmation endpoints, which serve every provider, moved from `/users/oidc/confirm*` to `/users/auth/confirm*`.
-- OIDC providers now live in the `oidc_providers` table only. An administrator adds, edits and disables them from `/admin/oidc_providers`, and each active provider gets its own button on the login page.
-- `OIDC_PROPERTY_MAPPINGS` and `OIDC_AUTO_REDIRECT_LOGIN` are gone with the rest: the claim names the mapping declared were read from the environment for **every** provider, stored ones included, so `roles`, `organization` and `photo_url` are no longer filled in, and `/users/log_in` no longer redirects to a provider on its own.
-- `OIDC_TRUST_EMAIL_VERIFIED` is gone too: no provider's `email_verified` claim is trusted any more, so the first sign-in of **every** new identity (issuer and subject), whether or not it matches an existing account, and the next sign-in of an existing but never-verified identity go through the emailed confirmation. The variable already defaulted to `false`, so an installation that kept the default sees no change; only one that had set it to `true` loses the shortcut.
-- `DISABLE_PASSWORD_LOGIN` and `ENABLE_ACCOUNT_CREATION` are no longer read: neither at boot nor at runtime, and neither is recorded in the database at start-up. Both switches live in the `global_configs` table only, and the administrator changes them from `/admin/settings`.
-- An installation whose environment or config file sets `DISABLE_PASSWORD_LOGIN=true` restarts with password login **enabled**. The switch is `false` until an administrator turns it on in `/admin/settings`.
-- An installation whose environment or config file sets `ENABLE_ACCOUNT_CREATION=false` restarts with account creation **enabled**, the default value.
-- The `disable_password_login` switch only takes effect while at least one OIDC provider is **active in the database**. With no active provider, the setting has no effect and password login stays available.
+- `DISABLE_PASSWORD_LOGIN` and `ENABLE_ACCOUNT_CREATION` are no longer read or written at start-up, so installations that set them restart with password login and account creation **enabled**. `disable_password_login` only takes effect while an OIDC provider is **active in the database**.
+- `OIDC_*` variables are ignored and `/users/oidc` and `/users/oidc/callback` are gone, so environment-only OIDC setups **lose sign-in**. Email confirmation, used by every provider, moved from `/users/oidc/confirm*` to `/users/auth/confirm*`.
+- `OIDC_PROPERTY_MAPPINGS` applied to **every** provider and has no replacement, so `roles`, `organization` and `photo_url` are no longer populated; with `OIDC_AUTO_REDIRECT_LOGIN` gone, `/users/log_in` no longer auto-redirects.
+- `OIDC_TRUST_EMAIL_VERIFIED` is removed: no `email_verified` claim is trusted; every first sign-in needs the emailed confirmation. Its default was `false`, so only installations that set `true` change.
 
 ### Upgrade notes
 
-- `DISABLE_PASSWORD_LOGIN` and `ENABLE_ACCOUNT_CREATION` are no longer read from the environment: set both from `/admin/settings` instead. An installation that relied on them starts with password login and account creation **enabled** until you do.
-- The `OIDC_*` variables and `.env.sample`'s OIDC block are gone. Recreate your provider in `/admin/oidc_providers` before upgrading: an instance whose only OIDC configuration was the environment loses that sign-in. Then change the redirect URI registered at your identity provider from `/users/oidc/callback` to `/users/auth/<slug>/callback`, where `<slug>` is the provider's slug in `/admin/oidc_providers`: the old callback now answers 404.
+- Set both switches in `/admin/settings`, recreate your provider in `/admin/oidc_providers`, and change the redirect URI registered at your identity provider from `/users/oidc/callback` to `/users/auth/<slug>/callback`, where `<slug>` is the provider's slug in `/admin/oidc_providers`.
 
 ### Features
 
