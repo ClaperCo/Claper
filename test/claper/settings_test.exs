@@ -6,8 +6,7 @@ defmodule Claper.SettingsTest do
   alias Claper.Settings.GlobalConfig
 
   defp put_env_disable_password_login(value) do
-    oidc = Application.get_env(:claper, :oidc) || []
-    Application.put_env(:claper, :oidc, Keyword.put(oidc, :disable_password_login, value))
+    System.put_env("DISABLE_PASSWORD_LOGIN", to_string(value))
   end
 
   defp rows(key), do: Repo.all(from c in GlobalConfig, where: c.key == ^key)
@@ -37,11 +36,16 @@ defmodule Claper.SettingsTest do
 
   describe "authentication switches read from the database only" do
     setup do
-      oidc = Application.get_env(:claper, :oidc)
+      disable_password_login = System.get_env("DISABLE_PASSWORD_LOGIN")
       enable_account_creation = Application.get_env(:claper, :enable_account_creation)
 
       on_exit(fn ->
-        Application.put_env(:claper, :oidc, oidc)
+        if disable_password_login do
+          System.put_env("DISABLE_PASSWORD_LOGIN", disable_password_login)
+        else
+          System.delete_env("DISABLE_PASSWORD_LOGIN")
+        end
+
         Application.put_env(:claper, :enable_account_creation, enable_account_creation)
       end)
 

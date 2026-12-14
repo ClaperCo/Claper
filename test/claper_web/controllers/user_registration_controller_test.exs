@@ -20,14 +20,12 @@ defmodule ClaperWeb.UserRegistrationControllerTest do
     email_confirmation = Application.get_env(:claper, :email_confirmation)
     terms_url = Application.get_env(:claper, :terms_url)
     privacy_url = Application.get_env(:claper, :privacy_url)
-    oidc = Application.get_env(:claper, :oidc)
 
     on_exit(fn ->
       Application.put_env(:claper, :enable_account_creation, enable_account_creation)
       Application.put_env(:claper, :email_confirmation, email_confirmation)
       Application.put_env(:claper, :terms_url, terms_url)
       Application.put_env(:claper, :privacy_url, privacy_url)
-      Application.put_env(:claper, :oidc, oidc)
     end)
 
     :ok
@@ -175,11 +173,9 @@ defmodule ClaperWeb.UserRegistrationControllerTest do
         Application.put_env(:claper, :enable_account_creation, not unquote(account_creation))
         Application.put_env(:claper, :email_confirmation, false)
 
-        Application.put_env(
-          :claper,
-          :oidc,
-          Keyword.put(Application.get_env(:claper, :oidc), :enabled, true)
-        )
+        if unquote(password_login_disabled) do
+          {:ok, _provider} = Oidc.create_provider(@provider)
+        end
 
         {:ok, _} = Settings.set("enable_account_creation", to_string(unquote(account_creation)))
 
@@ -324,8 +320,6 @@ defmodule ClaperWeb.UserRegistrationControllerTest do
     test "renders when stored rows disable password login but no provider is enabled", %{
       conn: conn
     } do
-      oidc = Application.get_env(:claper, :oidc)
-      Application.put_env(:claper, :oidc, Keyword.put(oidc, :enabled, false))
       {:ok, _} = Settings.set("enable_account_creation", "true")
       {:ok, _} = Settings.set("disable_password_login", "true")
 
