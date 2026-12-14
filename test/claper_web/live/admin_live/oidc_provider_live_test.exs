@@ -199,6 +199,79 @@ defmodule ClaperWeb.AdminLive.OidcProviderLiveTest do
     end
   end
 
+  describe "user attributes" do
+    test "the three claim fields are stored as the provider mapping", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/admin/oidc_providers/new")
+
+      view
+      |> form("#provider-form", %{
+        "provider" => %{
+          "name" => "Corp SSO",
+          "issuer" => "https://corp.example",
+          "client_id" => "corp-client",
+          "client_secret" => @secret,
+          "claim_roles" => "groups",
+          "claim_organization" => "org",
+          "claim_photo_url" => "picture"
+        }
+      })
+      |> render_submit()
+
+      assert_redirect(view, ~p"/admin/oidc_providers")
+      [provider] = Oidc.list_providers()
+
+      assert provider.claim_mappings == %{
+               "roles" => "groups",
+               "organization" => "org",
+               "photo_url" => "picture"
+             }
+    end
+
+    test "the stored mapping is read back into the form", %{conn: conn} do
+      provider = provider_fixture(%{claim_mappings: %{"roles" => "groups"}})
+      {:ok, view, _html} = live(conn, ~p"/admin/oidc_providers/#{provider}/edit")
+
+      assert has_element?(view, "input[name='provider[claim_roles]'][value='groups']")
+      assert has_element?(view, "input[name='provider[claim_photo_url]'][value='']")
+    end
+
+    test "an edit keeps the untouched claims and drops a cleared one", %{conn: conn} do
+      provider =
+        provider_fixture(%{claim_mappings: %{"roles" => "groups", "photo_url" => "picture"}})
+
+      {:ok, view, _html} = live(conn, ~p"/admin/oidc_providers/#{provider}/edit")
+
+      view
+      |> form("#provider-form", %{"provider" => %{"claim_photo_url" => ""}})
+      |> render_submit()
+
+      assert_redirect(view, ~p"/admin/oidc_providers")
+      assert Oidc.get_provider!(provider.id).claim_mappings == %{"roles" => "groups"}
+    end
+
+    test "a placeholder is never stored as a claim name", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/admin/oidc_providers/new")
+
+      assert has_element?(view, "input[name='provider[claim_roles]'][placeholder='groups']")
+
+      view
+      |> form("#provider-form", %{
+        "provider" => %{
+          "name" => "Corp SSO",
+          "issuer" => "https://corp.example",
+          "client_id" => "corp-client",
+          "client_secret" => @secret,
+          "claim_roles" => ""
+        }
+      })
+      |> render_submit()
+
+      assert_redirect(view, ~p"/admin/oidc_providers")
+      [provider] = Oidc.list_providers()
+      assert provider.claim_mappings == %{}
+    end
+  end
+
   describe "form" do
     test "keeps OIDC technical labels and protocol options unchanged across locales", %{
       conn: conn

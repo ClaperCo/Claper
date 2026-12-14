@@ -8,6 +8,7 @@ defmodule ClaperWeb.UserOidcAuth do
   """
   alias Claper.Accounts
   alias Claper.Accounts.Oidc
+  alias Claper.Accounts.Oidc.ClaimMapping
   alias Claper.Accounts.Oidc.Provider
   alias Claper.Accounts.Oidc.WorkerSupervisor
   alias ClaperWeb.UserAuth
@@ -391,7 +392,10 @@ defmodule ClaperWeb.UserOidcAuth do
     ""
   end
 
-  defp identity_attrs(provider, token, claims) do
+  @doc false
+  def identity_attrs(provider, token, claims) do
+    mappings = provider.claim_mappings || %{}
+
     # The provider's email_verified claim is deliberately not propagated: an
     # identity's first sign-in always goes through the emailed confirmation.
     %{
@@ -406,7 +410,10 @@ defmodule ClaperWeb.UserOidcAuth do
       id_token: token.id_token,
       access_token: token.access_token,
       refresh_token: token.refresh_token,
-      groups: claims["groups"]
+      groups: claims["groups"],
+      roles: ClaimMapping.value(claims, mappings, "roles"),
+      organization: ClaimMapping.value(claims, mappings, "organization"),
+      photo_url: ClaimMapping.value(claims, mappings, "photo_url")
     }
   end
 end

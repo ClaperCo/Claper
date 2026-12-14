@@ -1,0 +1,199 @@
+defmodule ClaperWeb.UserOidcClaimMappingTest do
+  use Claper.DataCase, async: false
+
+  alias Claper.Accounts.Oidc
+  alias Claper.Accounts.Oidc.Provider
+  alias ClaperWeb.UserOidcAuth
+
+  defp provider_attrs(attrs) do
+    Map.merge(
+      %{
+        name: "Corp SSO",
+        issuer: "https://corp.example",
+        client_id: "corp-client",
+        client_secret: "corp-secret",
+        redirect_uri: "https://claper.example/users/auth/corp-sso/callback"
+      },
+      attrs
+    )
+  end
+
+  defp stored_provider(attrs \\ %{}) do
+    {:ok, provider} = attrs |> provider_attrs() |> Oidc.create_provider()
+    Oidc.get_provider!(provider.id)
+  end
+
+  defp token, do: %{id_token: "id-token", access_token: "access-token", refresh_token: ""}
+
+  defp claims(extra) do
+    Map.merge(
+      %{"sub" => "sub-1", "iss" => "https://issuer.example", "exp" => 4_102_444_800},
+      extra
+    )
+  end
+
+  @mapped %{claim_roles: "groups", claim_organization: "org_claim", claim_photo_url: "picture"}
+
+  describe "identity_attrs/3" do
+    test "a provider mapping fills the three properties" do
+      provider = stored_provider(@mapped)
+
+      attrs =
+        UserOidcAuth.identity_attrs(
+          provider,
+          token(),
+          claims(%{
+            "groups" => "admins",
+            "org_claim" => "Acme",
+            "picture" => "https://img.example/a.png"
+          })
+        )
+
+      assert attrs.roles == "admins"
+      assert attrs.organization == "Acme"
+      assert attrs.photo_url == "https://img.example/a.png"
+      assert attrs.sub == "sub-1"
+      assert attrs.issuer == "https://issuer.example"
+      # groups is read straight from the token, not through the mapping.
+      assert attrs.groups == "admins"
+    end
+
+    test "a provider without a mapping reads none of the three properties" do
+      unmapped = stored_provider()
+      assert unmapped.claim_mappings == %{}
+
+      mapped =
+        stored_provider(%{
+          name: "Mapped SSO",
+          issuer: "https://mapped.example",
+          claim_roles: "groups",
+          claim_organization: "organization",
+          claim_photo_url: "picture"
+        })
+
+      claims =
+        claims(%{
+          "groups" => "admins",
+          "organization" => "Acme",
+          "picture" => "https://img.example/a.png",
+          "roles" => "owner",
+          "photo_url" => "https://img.example/b.png"
+        })
+
+      attrs = UserOidcAuth.identity_attrs(unmapped, token(), claims)
+      assert attrs.roles == nil
+      assert attrs.organization == nil
+      assert attrs.photo_url == nil
+
+      # Positive control: the same claims are readable once a mapping names them.
+      mapped_attrs = UserOidcAuth.identity_attrs(mapped, token(), claims)
+      assert mapped_attrs.roles == "admins"
+      assert mapped_attrs.organization == "Acme"
+      assert mapped_attrs.photo_url == "https://img.example/a.png"
+    end
+
+    test "a mapped claim the token does not carry stays nil" do
+      provider = stored_provider(@mapped)
+
+      attrs = UserOidcAuth.identity_attrs(provider, token(), claims(%{"groups" => "admins"}))
+
+      assert attrs.roles == "admins"
+      assert attrs.organization == nil
+      assert attrs.photo_url == nil
+    end
+
+    test "a blank claim name that reached the database reads nothing" do
+      provider =
+        Repo.insert!(%Provider{
+          name: "Blank SSO",
+          slug: "blank-sso",
+          issuer: "https://blank.example",
+          client_id: "blank-client",
+          client_secret: "blank-secret",
+          redirect_uri: "https://claper.example/users/auth/blank-sso/callback",
+          claim_mappings: %{"roles" => "   "}
+        })
+
+      provider = Oidc.get_provider!(provider.id)
+      assert provider.claim_mappings == %{"roles" => "   "}
+
+      attrs = UserOidcAuth.identity_attrs(provider, token(), claims(%{"   " => "admins"}))
+      assert attrs.roles == nil
+    end
+  end
+
+  describe "provider changeset" do
+    test "a provider created without a mapping stores an empty one" do
+      assert stored_provider().claim_mappings == %{}
+    end
+
+    test "the three claim fields compose the map" do
+      assert stored_provider(%{claim_roles: "groups"}).claim_mappings == %{"roles" => "groups"}
+
+      full =
+        stored_provider(Map.merge(%{name: "Full SSO", issuer: "https://full.example"}, @mapped))
+
+      assert full.claim_mappings == %{
+               "roles" => "groups",
+               "organization" => "org_claim",
+               "photo_url" => "picture"
+             }
+    end
+
+    test "a claim field is trimmed and a blank one is left out" do
+      provider = stored_provider(%{claim_roles: "  groups ", claim_photo_url: "   "})
+      assert provider.claim_mappings == %{"roles" => "groups"}
+    end
+
+    test "an unknown property is refused" do
+      assert {:error, changeset} =
+               Oidc.create_provider(provider_attrs(%{claim_mappings: %{"bogus" => "x"}}))
+
+      assert %{claim_mappings: ["unknown property bogus"]} = errors_on(changeset)
+    end
+
+    test "a blank claim name is refused" do
+      assert {:error, changeset} =
+               Oidc.create_provider(provider_attrs(%{claim_mappings: %{"roles" => "  "}}))
+
+      assert %{claim_mappings: ["the claim name for roles cannot be blank"]} =
+               errors_on(changeset)
+    end
+
+    test "a nil claim name is refused" do
+      assert {:error, changeset} =
+               Oidc.create_provider(provider_attrs(%{claim_mappings: %{"roles" => nil}}))
+
+      assert %{claim_mappings: ["the claim name for roles must be a string"]} =
+               errors_on(changeset)
+    end
+
+    test "a valid map is stored as given" do
+      provider = stored_provider(%{claim_mappings: %{"photo_url" => "avatar"}})
+      assert provider.claim_mappings == %{"photo_url" => "avatar"}
+    end
+
+    test "an update without the claim fields keeps the stored mapping" do
+      provider = stored_provider(%{claim_roles: "groups", claim_photo_url: "picture"})
+
+      assert {:ok, _provider} = Oidc.update_provider(provider, %{client_secret: "rotated"})
+
+      updated = Oidc.get_provider!(provider.id)
+      assert updated.client_secret == "rotated"
+      assert updated.claim_mappings == %{"roles" => "groups", "photo_url" => "picture"}
+    end
+
+    test "clearing the three claim fields removes the mapping" do
+      provider = stored_provider(@mapped)
+
+      assert {:ok, _provider} =
+               Oidc.update_provider(provider, %{
+                 "claim_roles" => "",
+                 "claim_organization" => "",
+                 "claim_photo_url" => ""
+               })
+
+      assert Oidc.get_provider!(provider.id).claim_mappings == %{}
+    end
+  end
+end

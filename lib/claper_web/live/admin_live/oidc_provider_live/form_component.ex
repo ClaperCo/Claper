@@ -174,6 +174,52 @@ defmodule ClaperWeb.AdminLive.OidcProviderLive.FormComponent do
           </section>
 
           <section>
+            <.section_header title={gettext("User attributes")} />
+            <p class="mb-4 text-sm text-base-content/70">
+              {gettext(
+                "The claim names your provider uses for these three identity fields. A field left empty reads no claim."
+              )}
+            </p>
+            <div class="grid grid-cols-6 gap-6">
+              <.live_component
+                module={ClaperWeb.AdminLive.FormFieldComponent}
+                id="claim_roles-field"
+                form={@form}
+                field={:claim_roles}
+                type="text"
+                label={gettext("Claim for roles")}
+                placeholder="groups"
+                width_class="sm:col-span-2"
+                extra_attrs={[autocomplete: "off"]}
+              />
+
+              <.live_component
+                module={ClaperWeb.AdminLive.FormFieldComponent}
+                id="claim_organization-field"
+                form={@form}
+                field={:claim_organization}
+                type="text"
+                label={gettext("Claim for organization")}
+                placeholder="organization"
+                width_class="sm:col-span-2"
+                extra_attrs={[autocomplete: "off"]}
+              />
+
+              <.live_component
+                module={ClaperWeb.AdminLive.FormFieldComponent}
+                id="claim_photo_url-field"
+                form={@form}
+                field={:claim_photo_url}
+                type="text"
+                label={gettext("Claim for photo_url")}
+                placeholder="picture"
+                width_class="sm:col-span-2"
+                extra_attrs={[autocomplete: "off"]}
+              />
+            </div>
+          </section>
+
+          <section>
             <.section_header title={gettext("Advanced")} />
             <div class="grid grid-cols-6 gap-6">
               <.live_component
