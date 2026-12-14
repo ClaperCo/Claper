@@ -180,6 +180,11 @@ defmodule ClaperWeb.AdminLive.OidcProviderLive.FormComponent do
                 "The claim names your provider uses for these three identity fields. A field left empty reads no claim."
               )}
             </p>
+            <p class="mb-4 text-sm text-base-content/70">
+              {gettext(
+                "A claim your provider sends as a list is joined with commas; any other type of value reads nothing."
+              )}
+            </p>
             <div class="grid grid-cols-6 gap-6">
               <.live_component
                 module={ClaperWeb.AdminLive.FormFieldComponent}

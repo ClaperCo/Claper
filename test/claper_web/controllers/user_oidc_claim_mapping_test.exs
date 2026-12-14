@@ -1,6 +1,7 @@
 defmodule ClaperWeb.UserOidcClaimMappingTest do
   use Claper.DataCase, async: false
 
+  alias Claper.Accounts
   alias Claper.Accounts.Oidc
   alias Claper.Accounts.Oidc.Provider
   alias ClaperWeb.UserOidcAuth
@@ -194,6 +195,86 @@ defmodule ClaperWeb.UserOidcClaimMappingTest do
                })
 
       assert Oidc.get_provider!(provider.id).claim_mappings == %{}
+    end
+  end
+
+  describe "a mapped claim the provider sends as a list" do
+    # config/runtime.exs replaces the test adapter with the one MAIL_TRANSPORT selects.
+    setup do
+      mailer_config = Application.get_env(:claper, Claper.Mailer)
+      Application.put_env(:claper, Claper.Mailer, adapter: Swoosh.Adapters.Test)
+      on_exit(fn -> Application.put_env(:claper, Claper.Mailer, mailer_config) end)
+    end
+
+    @listed %{claim_roles: "groups", claim_organization: "org_claim", claim_photo_url: "pictures"}
+
+    defp listed_claims(groups) do
+      claims(%{
+        "email" => "listed@example.com",
+        "groups" => groups,
+        "org_claim" => ["Acme", " Corp "],
+        "pictures" => ["https://img.example/a.png"]
+      })
+    end
+
+    defp authenticate(attrs) do
+      Accounts.authenticate_oidc_identity(attrs, fn token ->
+        send(self(), {:oidc_confirmation_token, token})
+        "https://claper.test/users/auth/confirm/#{token}"
+      end)
+    end
+
+    test "is joined with commas in the identity attributes" do
+      provider = stored_provider(%{claim_roles: "groups"})
+
+      attrs =
+        UserOidcAuth.identity_attrs(provider, token(), claims(%{"groups" => ["admin", "user"]}))
+
+      assert attrs.roles == "admin,user"
+    end
+
+    test "a new account confirms and stores the joined values" do
+      provider = stored_provider(@listed)
+      attrs = UserOidcAuth.identity_attrs(provider, token(), listed_claims(["admin", "user"]))
+
+      assert {:confirmation_sent, secret} = authenticate(attrs)
+      assert_received {:oidc_confirmation_token, token}
+      assert {:ok, identity} = Accounts.confirm_oidc_identity(token, secret)
+      assert identity.verified_at
+
+      stored = Accounts.get_oidc_user_by_issuer_and_sub("https://issuer.example", "sub-1")
+      assert stored.id == identity.id
+      assert stored.roles == "admin,user"
+      assert stored.organization == "Acme,Corp"
+      assert stored.photo_url == "https://img.example/a.png"
+    end
+
+    test "an already-linked verified account is updated, not rejected" do
+      provider = stored_provider(@listed)
+
+      first_attrs =
+        UserOidcAuth.identity_attrs(provider, token(), listed_claims(["admin", "user"]))
+
+      assert {:confirmation_sent, secret} = authenticate(first_attrs)
+      assert_received {:oidc_confirmation_token, token}
+      assert {:ok, identity} = Accounts.confirm_oidc_identity(token, secret)
+      assert identity.verified_at
+
+      second_attrs =
+        UserOidcAuth.identity_attrs(provider, token(), listed_claims(["editor", " viewer "]))
+
+      assert {:ok, updated} =
+               Accounts.authenticate_oidc_identity(second_attrs, fn _token ->
+                 flunk("a verified binding must not ask for confirmation")
+               end)
+
+      refute_received {:oidc_confirmation_token, _}
+      assert updated.id == identity.id
+
+      stored = Accounts.get_oidc_user_by_issuer_and_sub("https://issuer.example", "sub-1")
+      assert stored.roles == "editor,viewer"
+      assert stored.organization == "Acme,Corp"
+      assert stored.photo_url == "https://img.example/a.png"
     end
   end
 end
