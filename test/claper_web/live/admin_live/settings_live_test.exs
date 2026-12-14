@@ -65,6 +65,21 @@ defmodule ClaperWeb.AdminLive.SettingsLiveTest do
     assert Settings.get("enable_account_creation") == "true"
   end
 
+  test "the settings screen warns that an OIDC administrator is needed before disabling password login",
+       %{conn: conn} do
+    for name <- ["user", "admin"] do
+      _ = Accounts.get_role_by_name(name) || elem(Accounts.create_role(%{name: name}), 1)
+    end
+
+    user = confirmed_user_fixture()
+    {:ok, admin} = Accounts.assign_role(user, "admin")
+    {:ok, _} = Settings.set("disable_password_login", "false")
+    {:ok, view, _} = conn |> log_in_user(admin) |> live(~p"/admin/settings")
+
+    assert render(view) =~
+             "Before turning this on, make sure an OIDC account you control already has the admin role, or nobody will be able to administer this instance."
+  end
+
   test "regular users cannot open global settings", %{conn: conn} do
     user = confirmed_user_fixture()
     assert {:error, {:redirect, _}} = conn |> log_in_user(user) |> live(~p"/admin/settings")

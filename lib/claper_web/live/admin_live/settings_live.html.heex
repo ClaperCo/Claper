@@ -163,6 +163,11 @@
                 "Users can only log in with an OIDC provider. Password registration is blocked too."
               )}
             </p>
+            <p class="block w-full whitespace-normal break-words text-xs text-base-content/60">
+              {gettext(
+                "Before turning this on, make sure an OIDC account you control already has the admin role, or nobody will be able to administer this instance."
+              )}
+            </p>
             <p
               :if={@disable_password_login and not @password_login_disabled}
               class="block w-full whitespace-normal break-words text-xs text-warning"
