@@ -5,6 +5,11 @@ defmodule ClaperWeb.UserSessionController do
   alias Claper.Accounts.Oidc
   alias ClaperWeb.UserAuth
 
+  # The escape hatch from the redirect below: when the marked provider cannot serve,
+  # its failure page links here, so the visitor reaches the login page instead of
+  # looping back to that provider.
+  def new(conn, %{"local" => local}) when local in ["1", "true"], do: render_login(conn, nil)
+
   def new(conn, _params) do
     case Oidc.auto_redirect_provider() do
       nil -> render_login(conn, nil)

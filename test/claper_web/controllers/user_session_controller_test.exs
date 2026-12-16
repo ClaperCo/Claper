@@ -186,6 +186,30 @@ defmodule ClaperWeb.UserSessionControllerTest do
       assert redirected_to(conn) == "/users/auth/#{marked.slug}"
       refute get_session(conn, :user_token)
     end
+
+    test "?local=1 renders the login form instead of redirecting to the marked provider", %{
+      conn: conn
+    } do
+      marked = marked_provider_in_second_position()
+
+      local_conn = get(conn, ~p"/users/log_in?local=1")
+
+      assert html_response(local_conn, 200) =~ "Email address"
+      assert get_resp_header(local_conn, "location") == []
+
+      # Positive control: the same stored data still redirects without the parameter.
+      assert redirected_to(get(conn, ~p"/users/log_in")) == "/users/auth/#{marked.slug}"
+    end
+
+    # No configuration worker runs for the provider, so the controller gives up
+    # after its own wait of about two seconds.
+    test "the provider failure page links to the local form", %{conn: conn} do
+      provider = stored_provider(%{})
+
+      conn = get(conn, ~p"/users/auth/#{provider.slug}")
+
+      assert html_response(conn, 503) =~ "/users/log_in?local=1"
+    end
   end
 
   describe "DELETE /users/log_out" do
