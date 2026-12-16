@@ -30,9 +30,8 @@ defmodule Claper.Application do
       {Registry, keys: :unique, name: Claper.TranscriptionRegistry},
       {DynamicSupervisor, name: Claper.TranscriptionSupervisor, strategy: :one_for_one},
       # One OIDC configuration worker per enabled provider, named from its slug.
-      # They are started from the database and from the environment, so an
-      # instance with no provider configured boots normally instead of failing
-      # on a discovery request.
+      # They are started from the database, so an instance with no provider
+      # configured boots normally instead of failing on a discovery request.
       {Claper.Accounts.Oidc.WorkerSupervisor, []},
       {Claper.Accounts.Oidc.ProviderLoader, []},
       {Oban, Application.fetch_env!(:claper, Oban)}
