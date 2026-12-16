@@ -33,6 +33,8 @@ defmodule Claper.Application do
       # They are started from the database, so an instance with no provider
       # configured boots normally instead of failing on a discovery request.
       {Claper.Accounts.Oidc.WorkerSupervisor, []},
+      # Re-arms the key set of a provider whose discovery loaded but whose JWKS did not.
+      {Claper.Accounts.Oidc.JwksWatchdog, []},
       {Claper.Accounts.Oidc.ProviderLoader, []},
       {Oban, Application.fetch_env!(:claper, Oban)}
     ]
