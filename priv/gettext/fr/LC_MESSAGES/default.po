@@ -4218,3 +4218,8 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "Trust the email_verified claim"
 msgstr ""
+
+#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
+#, elixir-autogen, elixir-format
+msgid "Only enable this for a provider that verifies every address it asserts (for example Google). A self-hosted provider can mark an address it does not control as verified; since a trusted claim skips the emailed confirmation, that is an account-takeover path."
+msgstr ""
