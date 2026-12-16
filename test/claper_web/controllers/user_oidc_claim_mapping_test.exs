@@ -56,7 +56,7 @@ defmodule ClaperWeb.UserOidcClaimMappingTest do
       assert attrs.sub == "sub-1"
       assert attrs.issuer == "https://issuer.example"
       # groups is read straight from the token, not through the mapping.
-      assert attrs.groups == "admins"
+      assert attrs.groups == ["admins"]
     end
 
     test "a provider without a mapping reads none of the three properties" do

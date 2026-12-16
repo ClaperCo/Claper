@@ -9,6 +9,7 @@ defmodule ClaperWeb.UserOidcAuth do
   alias Claper.Accounts
   alias Claper.Accounts.Oidc
   alias Claper.Accounts.Oidc.ClaimMapping
+  alias Claper.Accounts.Oidc.Groups
   alias Claper.Accounts.Oidc.Provider
   alias Claper.Accounts.Oidc.WorkerSupervisor
   alias ClaperWeb.UserAuth
@@ -411,7 +412,7 @@ defmodule ClaperWeb.UserOidcAuth do
       id_token: token.id_token,
       access_token: token.access_token,
       refresh_token: token.refresh_token,
-      groups: claims["groups"],
+      groups: Groups.normalize(claims["groups"]),
       roles: ClaimMapping.value(claims, mappings, "roles"),
       organization: ClaimMapping.value(claims, mappings, "organization"),
       photo_url: ClaimMapping.value(claims, mappings, "photo_url")
