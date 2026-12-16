@@ -316,13 +316,16 @@ defmodule Claper.AccountsTest do
       assert is_nil(Repo.reload!(legacy).verified_at)
     end
 
-    test "a new identity is not linked by a trusted email_verified claim" do
+    test "a new identity is linked by an explicitly trusted email_verified claim" do
       attrs = oidc_user_attrs(%{email_verified: true})
 
-      assert {:confirmation_sent, _secret} = authenticate(attrs)
-      assert_received {:oidc_confirmation_token, _token}
-      assert Accounts.get_all_oidc_users_by_email(attrs.email) == []
-      refute Accounts.get_user_by_email(attrs.email)
+      assert {:ok, identity} = authenticate(attrs)
+      assert identity.verified_at
+      refute_received {:oidc_confirmation_token, _token}
+
+      stored = Accounts.get_oidc_user_by_issuer_and_sub(attrs.issuer, attrs.sub)
+      assert stored.id == identity.id
+      assert stored.verified_at
     end
 
     test "verified bindings sign in without verification or email claims" do

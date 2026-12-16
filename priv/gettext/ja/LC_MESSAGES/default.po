@@ -1125,11 +1125,13 @@ msgstr "アクセスしようとしているページを再読み込みする（
 msgid "Try logging in again"
 msgstr "もう一度ログインする"
 
+#: lib/claper_web/live/admin_live/oidc_provider_live.html.heex
 #: lib/claper_web/live/event_live/manage.ex
 #, elixir-autogen, elixir-format
 msgid "No"
 msgstr "いいえ"
 
+#: lib/claper_web/live/admin_live/oidc_provider_live.html.heex
 #: lib/claper_web/live/event_live/manage.ex
 #, elixir-autogen, elixir-format
 msgid "Yes"
@@ -4181,4 +4183,21 @@ msgstr ""
 #: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
 #, elixir-autogen, elixir-format
 msgid "A claim your provider sends as a list is joined with commas; any other type of value reads nothing."
+msgstr ""
+
+#: lib/claper_web/live/admin_live/oidc_provider_live.html.heex
+#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
+#, elixir-autogen, elixir-format
+msgid "Auto-redirect login"
+msgstr ""
+
+#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
+#, elixir-autogen, elixir-format
+msgid "Login page redirects to this provider"
+msgstr ""
+
+#: lib/claper_web/live/admin_live/oidc_provider_live.html.heex
+#: lib/claper_web/live/admin_live/oidc_provider_live/form_component.ex
+#, elixir-autogen, elixir-format
+msgid "Trust the email_verified claim"
 msgstr ""
