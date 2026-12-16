@@ -74,7 +74,7 @@ defmodule ClaperWeb.UserOidcAuth do
       |> authenticate_identity(provider, identity_attrs(provider, token, claims))
     else
       {:error, reason} ->
-        Logger.error("OIDC authentication failed: #{inspect(reason)}")
+        Logger.error("OIDC authentication failed: #{error_tag(reason)}")
 
         conn
         |> clear_oidc_session()
@@ -149,7 +149,7 @@ defmodule ClaperWeb.UserOidcAuth do
   end
 
   defp authentication_failed(conn, provider, reason) do
-    Logger.error("OIDC authentication failed: #{inspect(reason)}")
+    Logger.error("OIDC authentication failed: #{error_tag(reason)}")
 
     conn
     |> clear_oidc_session()
@@ -292,7 +292,7 @@ defmodule ClaperWeb.UserOidcAuth do
         {:ok, Map.merge(userinfo, Map.drop(claims, ["email", "email_verified"]))}
 
       {:error, reason} ->
-        Logger.error("OIDC userinfo retrieval failed: #{inspect(reason)}")
+        Logger.error("OIDC userinfo retrieval failed: #{error_tag(reason)}")
         {:ok, claims}
     end
   end
@@ -341,7 +341,9 @@ defmodule ClaperWeb.UserOidcAuth do
   end
 
   defp provider_unavailable(provider, reason) do
-    "the provider #{provider.slug} is not available right now (#{inspect(reason)})"
+    Logger.error("OIDC provider #{provider.slug} is not available: #{error_tag(reason)}")
+
+    "the provider #{provider.slug} is not available right now"
   end
 
   defp clear_oidc_session(conn) do
@@ -356,8 +358,26 @@ defmodule ClaperWeb.UserOidcAuth do
     conn
     |> put_status(status)
     |> put_view(ClaperWeb.ErrorView)
-    |> render("csrf_error.html", %{error: "Authentication failed: #{to_string(message)}"})
+    |> render("csrf_error.html", %{error: "Authentication failed: #{failure_detail(message)}"})
   end
+
+  # A reason written by our own code is shown as it is; anything else becomes a
+  # generic sentence. A raw oidcc term can embed the token struct, and a failure
+  # page is not the place to publish an internal value.
+  @doc false
+  def failure_detail(message) when is_binary(message), do: message
+  def failure_detail(_message), do: "the provider rejected the sign-in"
+
+  # Error terms coming back from oidcc can carry a whole token struct
+  # ({:none_alg_used, %Oidcc.Token{}}), and those structs have no redact flag: the
+  # id token, the access token and the refresh token would land in the log verbatim.
+  # Only the tag of an error is safe to write, never the value next to it, and a
+  # term without a tag is not written at all.
+  @doc false
+  def error_tag(tag) when is_atom(tag), do: inspect(tag)
+  def error_tag(text) when is_binary(text), do: text
+  def error_tag(reason) when is_atom(elem(reason, 0)), do: inspect(elem(reason, 0))
+  def error_tag(_reason), do: "unexpected error term"
 
   defp base_url do
     Application.get_env(:claper, ClaperWeb.Endpoint)[:base_url]
