@@ -760,8 +760,10 @@ defmodule Claper.Accounts do
   @doc """
   Signs in an OIDC identity, which is bound to a local account by issuer and subject.
 
-  Returns `{:ok, oidc_user}` only for a binding that is already verified
-  (`verified_at` is set). In every other case nothing is linked: a single-use
+  Returns `{:ok, oidc_user}` for a binding that is already verified (`verified_at`
+  is set), and for a new identity whose attributes carry `email_verified: true`,
+  which the caller sets only when an administrator marked the provider as trusting
+  the claim. In every other case nothing is linked: a single-use
   link valid for 15 minutes is emailed and `{:confirmation_sent, browser_secret}`
   is returned. The initiating browser must keep the secret and present it with
   the emailed token to `confirm_oidc_identity/2`, which returns `{:ok, oidc_user}`
@@ -812,10 +814,10 @@ defmodule Claper.Accounts do
   defp authenticate_new_oidc_identity(attrs, confirmation_url_fun) do
     email = attrs[:email]
 
-    if valid_oidc_email?(email) do
-      request_oidc_confirmation(attrs, email, confirmation_url_fun)
-    else
-      {:error, :missing_email}
+    cond do
+      not valid_oidc_email?(email) -> {:error, :missing_email}
+      attrs[:email_verified] == true -> create_verified_oidc_identity(attrs, email)
+      true -> request_oidc_confirmation(attrs, email, confirmation_url_fun)
     end
   end
 

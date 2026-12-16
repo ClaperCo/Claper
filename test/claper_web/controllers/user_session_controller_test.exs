@@ -111,6 +111,83 @@ defmodule ClaperWeb.UserSessionControllerTest do
     end
   end
 
+  describe "the provider marked for the login redirect" do
+    setup do
+      email_confirmation = Application.get_env(:claper, :email_confirmation)
+      Application.put_env(:claper, :email_confirmation, false)
+      on_exit(fn -> Application.put_env(:claper, :email_confirmation, email_confirmation) end)
+      :ok
+    end
+
+    test "receives the visitor of the login page, ahead of the first active one", %{conn: conn} do
+      marked = marked_provider_in_second_position()
+
+      conn = get(conn, ~p"/users/log_in")
+
+      assert redirected_to(conn) == "/users/auth/#{marked.slug}"
+    end
+
+    test "is needed for the login page to redirect", %{conn: conn} do
+      stored_provider(%{})
+
+      conn = get(conn, ~p"/users/log_in")
+
+      assert html_response(conn, 200) =~ "Email address"
+      assert get_resp_header(conn, "location") == []
+    end
+
+    test "does not redirect while it is inactive", %{conn: conn} do
+      provider = stored_provider(%{active: false, auto_redirect_login: true})
+      assert Oidc.get_provider!(provider.id).auto_redirect_login
+
+      conn = get(conn, ~p"/users/log_in")
+
+      assert html_response(conn, 200) =~ "Email address"
+      assert get_resp_header(conn, "location") == []
+    end
+
+    test "does not swallow the error of a failed password login", %{conn: conn, user: user} do
+      stored_provider(%{auto_redirect_login: true})
+
+      conn =
+        post(conn, ~p"/users/log_in", %{
+          "user" => %{"email" => user.email, "password" => "wrong password"}
+        })
+
+      assert html_response(conn, 200) =~ "Invalid email or password"
+      assert get_resp_header(conn, "location") == []
+      refute get_session(conn, :user_token)
+    end
+
+    test "leaves a valid password login working", %{conn: conn, user: user} do
+      stored_provider(%{auto_redirect_login: true})
+
+      conn =
+        post(conn, ~p"/users/log_in", %{
+          "user" => %{"email" => user.email, "password" => valid_user_password()}
+        })
+
+      assert redirected_to(conn) == "/events"
+      assert get_session(conn, :user_token)
+    end
+
+    test "receives a password login attempt when password login is disabled", %{
+      conn: conn,
+      user: user
+    } do
+      marked = marked_provider_in_second_position()
+      {:ok, _} = Settings.set("disable_password_login", "true")
+
+      conn =
+        post(conn, ~p"/users/log_in", %{
+          "user" => %{"email" => user.email, "password" => valid_user_password()}
+        })
+
+      assert redirected_to(conn) == "/users/auth/#{marked.slug}"
+      refute get_session(conn, :user_token)
+    end
+  end
+
   describe "DELETE /users/log_out" do
     test "logs the user out", %{conn: conn, user: user} do
       conn = conn |> log_in_user(user) |> delete(~p"/users/log_out")
@@ -123,6 +200,17 @@ defmodule ClaperWeb.UserSessionControllerTest do
       assert redirected_to(conn) == "/"
       refute get_session(conn, :user_token)
     end
+  end
+
+  defp marked_provider_in_second_position do
+    stored_provider(%{name: "First", issuer: "https://first.invalid", position: 1})
+
+    stored_provider(%{
+      name: "Marked",
+      issuer: "https://marked.invalid",
+      position: 2,
+      auto_redirect_login: true
+    })
   end
 
   defp stored_provider(attrs) do

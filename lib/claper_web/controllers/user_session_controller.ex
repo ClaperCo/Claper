@@ -5,13 +5,18 @@ defmodule ClaperWeb.UserSessionController do
   alias Claper.Accounts.Oidc
   alias ClaperWeb.UserAuth
 
-  def new(conn, _params), do: render_login(conn, nil)
+  def new(conn, _params) do
+    case Oidc.auto_redirect_provider() do
+      nil -> render_login(conn, nil)
+      provider -> redirect(conn, to: "/users/auth/#{provider.slug}")
+    end
+  end
 
-  # Auto redirect on: go straight to the first configured provider.
+  # Password login is off: go to the marked provider, else to the first active one.
   defp redirect_to_first_provider(conn) do
-    case Oidc.list_active_providers() do
-      [provider | _rest] -> redirect(conn, to: "/users/auth/#{provider.slug}")
-      [] -> render_login(conn, nil)
+    case Oidc.login_redirect_provider() do
+      nil -> render_login(conn, nil)
+      provider -> redirect(conn, to: "/users/auth/#{provider.slug}")
     end
   end
 

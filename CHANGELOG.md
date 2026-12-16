@@ -4,8 +4,8 @@
 
 - `DISABLE_PASSWORD_LOGIN` and `ENABLE_ACCOUNT_CREATION` are no longer read or written at start-up, so installations that set them restart with password login and account creation **enabled**. `disable_password_login` only takes effect while an OIDC provider is **active in the database**.
 - `OIDC_*` variables are ignored and `/users/oidc` and `/users/oidc/callback` are gone, so environment-only OIDC setups **lose sign-in**. Email confirmation, used by every provider, moved from `/users/oidc/confirm*` to `/users/auth/confirm*`.
-- `OIDC_PROPERTY_MAPPINGS` is gone: `roles`, `organization` and `photo_url` are mapped **per provider** in `/admin/oidc_providers` and stay empty until an administrator sets the mapping; with `OIDC_AUTO_REDIRECT_LOGIN` gone, `/users/log_in` no longer auto-redirects.
-- `OIDC_TRUST_EMAIL_VERIFIED` is removed: no `email_verified` claim is trusted; every first sign-in needs the emailed confirmation. Its default was `false`, so only installations that set `true` change.
+- `OIDC_PROPERTY_MAPPINGS` is gone: `roles`, `organization` and `photo_url` are mapped **per provider** in `/admin/oidc_providers`, empty until an administrator sets them. `OIDC_AUTO_REDIRECT_LOGIN` is no longer read: `/users/log_in` redirects to the one provider marked **Auto-redirect login**.
+- `OIDC_TRUST_EMAIL_VERIFIED` is no longer read either: a provider marked **Trust the email_verified claim** skips the emailed confirmation when the token asserts `email_verified`. Off by default, so an existing installation behaves as before.
 
 ### Upgrade notes
 

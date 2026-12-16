@@ -69,6 +69,24 @@ defmodule Claper.Accounts.Oidc do
   end
 
   @doc """
+  Returns the active provider the login page redirects to, or nil.
+  """
+  def auto_redirect_provider do
+    Repo.one(
+      from p in Provider,
+        where: p.active == true and p.auto_redirect_login == true
+    )
+  end
+
+  @doc """
+  Returns the provider a login attempt falls back to when password login is off: the one
+  `auto_redirect_provider/0` returns, else the first active one, else nil.
+  """
+  def login_redirect_provider do
+    auto_redirect_provider() || List.first(list_active_providers())
+  end
+
+  @doc """
   Gets a single provider.
 
   Raises `Ecto.NoResultsError` if the Provider does not exist.
@@ -110,9 +128,12 @@ defmodule Claper.Accounts.Oidc do
 
   """
   def create_provider(attrs \\ %{}) do
-    %Provider{}
-    |> Provider.changeset(attrs)
-    |> Repo.insert()
+    run_in_transaction(fn ->
+      %Provider{}
+      |> Provider.changeset(attrs)
+      |> clear_other_auto_redirect()
+      |> Repo.insert()
+    end)
   end
 
   @doc """
@@ -128,10 +149,49 @@ defmodule Claper.Accounts.Oidc do
 
   """
   def update_provider(%Provider{} = provider, attrs) do
-    provider
-    |> Provider.changeset(attrs)
-    |> Repo.update()
+    run_in_transaction(fn ->
+      provider
+      |> Provider.changeset(attrs)
+      |> clear_other_auto_redirect()
+      |> Repo.update()
+    end)
   end
+
+  # At most one provider may carry the login-page redirect, so the flag is taken away
+  # from the others before this one is written. The index refuses a second true that
+  # another transaction commits in between; that violation reaches the caller as a
+  # changeset error.
+  defp clear_other_auto_redirect(%Ecto.Changeset{data: %Provider{id: id}} = changeset) do
+    if Ecto.Changeset.get_field(changeset, :auto_redirect_login) == true do
+      Repo.update_all(other_auto_redirect_query(id), set: [auto_redirect_login: false])
+    end
+
+    changeset
+  end
+
+  defp other_auto_redirect_query(nil),
+    do: from(p in Provider, where: p.auto_redirect_login == true)
+
+  defp other_auto_redirect_query(id),
+    do: from(p in Provider, where: p.auto_redirect_login == true and p.id != ^id)
+
+  # A caller already inside a transaction keeps it: a nested Repo.transaction is flat,
+  # and a rollback inside it would abort the outer one.
+  defp run_in_transaction(fun) do
+    if Repo.in_transaction?(), do: fun.(), else: in_new_transaction(fun)
+  end
+
+  defp in_new_transaction(fun) do
+    Repo.transaction(fn -> rollback_on_error(fun.()) end) |> unwrap_transaction()
+  end
+
+  # A failed statement leaves the transaction aborted in Postgres, so an error result
+  # has to roll the transaction back instead of committing it.
+  defp rollback_on_error({:error, reason}), do: Repo.rollback(reason)
+  defp rollback_on_error(result), do: result
+
+  defp unwrap_transaction({:ok, result}), do: result
+  defp unwrap_transaction({:error, reason}), do: {:error, reason}
 
   @doc """
   Deletes a provider.

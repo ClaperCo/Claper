@@ -221,6 +221,28 @@ defmodule ClaperWeb.AdminLive.OidcProviderLive.FormComponent do
                 width_class="sm:col-span-2"
                 extra_attrs={[autocomplete: "off"]}
               />
+
+              <.live_component
+                module={ClaperWeb.AdminLive.FormFieldComponent}
+                id="trust_email_verified-field"
+                form={@form}
+                field={:trust_email_verified}
+                type="checkbox"
+                label={gettext("Trust the email_verified claim")}
+                checkbox_label={gettext("Trust the email_verified claim")}
+                width_class="sm:col-span-3"
+              />
+
+              <.live_component
+                module={ClaperWeb.AdminLive.FormFieldComponent}
+                id="auto_redirect_login-field"
+                form={@form}
+                field={:auto_redirect_login}
+                type="checkbox"
+                label={gettext("Auto-redirect login")}
+                checkbox_label={gettext("Login page redirects to this provider")}
+                width_class="sm:col-span-3"
+              />
             </div>
           </section>
 

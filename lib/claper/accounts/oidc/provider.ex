@@ -14,6 +14,8 @@ defmodule Claper.Accounts.Oidc.Provider do
           redirect_uri: String.t(),
           scope: String.t(),
           active: boolean(),
+          trust_email_verified: boolean(),
+          auto_redirect_login: boolean(),
           position: integer(),
           logo_url: String.t() | nil,
           response_type: String.t(),
@@ -32,6 +34,8 @@ defmodule Claper.Accounts.Oidc.Provider do
     field :redirect_uri, :string
     field :scope, :string, default: "openid email profile"
     field :active, :boolean, default: true
+    field :trust_email_verified, :boolean, default: false
+    field :auto_redirect_login, :boolean, default: false
     field :position, :integer, default: 0
     field :logo_url, :string
     field :response_type, :string, default: "code"
@@ -67,6 +71,8 @@ defmodule Claper.Accounts.Oidc.Provider do
       :redirect_uri,
       :scope,
       :active,
+      :trust_email_verified,
+      :auto_redirect_login,
       :position,
       :logo_url,
       :response_type,
@@ -94,6 +100,10 @@ defmodule Claper.Accounts.Oidc.Provider do
     |> validate_number(:position, greater_than_or_equal_to: 0)
     |> unique_constraint(:slug)
     |> unique_constraint(:issuer)
+    |> unique_constraint(:auto_redirect_login,
+      name: :oidc_providers_auto_redirect_login_index,
+      message: "is already enabled on another provider"
+    )
   end
 
   # Fills each claim field the caller did not supply from the mapping, so the

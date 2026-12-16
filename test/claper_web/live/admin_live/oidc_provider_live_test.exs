@@ -272,6 +272,109 @@ defmodule ClaperWeb.AdminLive.OidcProviderLiveTest do
     end
   end
 
+  describe "trust and auto-redirect switches" do
+    @trust_checked "#provider-form input[name='provider[trust_email_verified]'][checked]"
+    @redirect_checked "#provider-form input[name='provider[auto_redirect_login]'][checked]"
+
+    test "are labelled on the form", %{conn: conn} do
+      {:ok, view, html} = live(conn, ~p"/admin/oidc_providers/new")
+
+      # The label of a checkbox field is followed by the text next to the box.
+      assert field_label(html, "trust_email_verified") ==
+               "Trust the email_verified claim" <> "Trust the email_verified claim"
+
+      assert field_label(html, "auto_redirect_login") ==
+               "Auto-redirect login" <> "Login page redirects to this provider"
+
+      refute has_element?(view, @trust_checked)
+      refute has_element?(view, @redirect_checked)
+    end
+
+    test "are stored and read back into the form", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/admin/oidc_providers/new")
+
+      view
+      |> form("#provider-form", %{
+        "provider" => %{
+          "name" => "Corp SSO",
+          "issuer" => "https://corp.example",
+          "client_id" => "corp-client",
+          "client_secret" => @secret,
+          "trust_email_verified" => "true",
+          "auto_redirect_login" => "true"
+        }
+      })
+      |> render_submit()
+
+      assert_redirect(view, ~p"/admin/oidc_providers")
+      [%{id: id}] = Oidc.list_providers()
+      provider = Oidc.get_provider!(id)
+      assert provider.trust_email_verified == true
+      assert provider.auto_redirect_login == true
+
+      {:ok, view, _html} = live(conn, ~p"/admin/oidc_providers/#{provider}/edit")
+      assert has_element?(view, @trust_checked)
+      assert has_element?(view, @redirect_checked)
+    end
+
+    test "are switched off from the form", %{conn: conn} do
+      provider = provider_fixture(%{trust_email_verified: true, auto_redirect_login: true})
+      stored = Oidc.get_provider!(provider.id)
+      assert stored.trust_email_verified == true
+      assert stored.auto_redirect_login == true
+
+      {:ok, view, _html} = live(conn, ~p"/admin/oidc_providers/#{provider}/edit")
+
+      view
+      |> form("#provider-form", %{
+        "provider" => %{"trust_email_verified" => "false", "auto_redirect_login" => "false"}
+      })
+      |> render_submit()
+
+      assert_redirect(view, ~p"/admin/oidc_providers")
+      updated = Oidc.get_provider!(provider.id)
+      assert updated.trust_email_verified == false
+      assert updated.auto_redirect_login == false
+    end
+
+    test "moving the redirect to a provider takes it away from the other", %{conn: conn} do
+      first = provider_fixture(%{auto_redirect_login: true})
+      second = provider_fixture(%{name: "Corp SSO", issuer: "https://corp.example"})
+      assert Oidc.get_provider!(first.id).auto_redirect_login == true
+
+      {:ok, view, _html} = live(conn, ~p"/admin/oidc_providers/#{second}/edit")
+
+      view
+      |> form("#provider-form", %{"provider" => %{"auto_redirect_login" => "true"}})
+      |> render_submit()
+
+      assert_redirect(view, ~p"/admin/oidc_providers")
+      assert Oidc.get_provider!(second.id).auto_redirect_login == true
+      assert Oidc.get_provider!(first.id).auto_redirect_login == false
+      assert Enum.count(Oidc.list_providers(), & &1.auto_redirect_login) == 1
+    end
+
+    test "the index names the provider holding the redirect", %{conn: conn} do
+      marked = provider_fixture(%{auto_redirect_login: true})
+      other = provider_fixture(%{name: "Corp SSO", issuer: "https://corp.example"})
+
+      {:ok, view, _html} = live(conn, ~p"/admin/oidc_providers")
+
+      assert has_element?(view, "#provider-#{marked.id} .badge", "Auto-redirect login")
+      assert has_element?(view, "#provider-#{other.id}")
+      refute has_element?(view, "#provider-#{other.id} .badge", "Auto-redirect login")
+    end
+
+    test "the details page shows both settings", %{conn: conn} do
+      provider = provider_fixture(%{trust_email_verified: true, auto_redirect_login: false})
+
+      {:ok, view, _html} = live(conn, ~p"/admin/oidc_providers/#{provider}")
+
+      assert has_element?(view, "dl > div", ~r/Trust the email_verified claim\s+Yes/)
+      assert has_element?(view, "dl > div", ~r/Auto-redirect login\s+No/)
+    end
+  end
+
   describe "form" do
     test "keeps OIDC technical labels and protocol options unchanged across locales", %{
       conn: conn

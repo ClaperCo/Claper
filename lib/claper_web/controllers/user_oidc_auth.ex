@@ -396,8 +396,6 @@ defmodule ClaperWeb.UserOidcAuth do
   def identity_attrs(provider, token, claims) do
     mappings = provider.claim_mappings || %{}
 
-    # The provider's email_verified claim is deliberately not propagated: an
-    # identity's first sign-in always goes through the emailed confirmation.
     %{
       sub: claims["sub"],
       issuer: claims["iss"],
@@ -405,6 +403,9 @@ defmodule ClaperWeb.UserOidcAuth do
       first_name: claims["given_name"],
       last_name: claims["family_name"],
       email: claims["email"],
+      # The claim only counts for a provider an administrator marked as trusting it: the
+      # token decides, so a false or absent email_verified still emails a confirmation.
+      email_verified: provider.trust_email_verified == true and claims["email_verified"] == true,
       provider: provider_name(provider),
       expires_at: claims["exp"] |> DateTime.from_unix!() |> DateTime.to_naive(),
       id_token: token.id_token,
