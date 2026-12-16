@@ -815,9 +815,17 @@ defmodule Claper.Accounts do
     email = attrs[:email]
 
     cond do
-      not valid_oidc_email?(email) -> {:error, :missing_email}
-      attrs[:email_verified] == true -> create_verified_oidc_identity(attrs, email)
-      true -> request_oidc_confirmation(attrs, email, confirmation_url_fun)
+      not valid_oidc_email?(email) ->
+        {:error, :missing_email}
+
+      # A trusted claim only opens the creation of an identity for an address no
+      # local account uses. Linking to an existing account always requires proof
+      # of mailbox ownership, through the emailed link.
+      attrs[:email_verified] == true and is_nil(get_user_by_email(email)) ->
+        create_verified_oidc_identity(attrs, email)
+
+      true ->
+        request_oidc_confirmation(attrs, email, confirmation_url_fun)
     end
   end
 

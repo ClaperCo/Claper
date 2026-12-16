@@ -230,6 +230,11 @@ defmodule ClaperWeb.AdminLive.OidcProviderLive.FormComponent do
                 type="checkbox"
                 label={gettext("Trust the email_verified claim")}
                 checkbox_label={gettext("Trust the email_verified claim")}
+                description={
+                  gettext(
+                    "Only enable this for a provider that verifies every address it asserts (for example Google). A self-hosted provider can mark an address it does not control as verified; since a trusted claim skips the emailed confirmation, that is an account-takeover path."
+                  )
+                }
                 width_class="sm:col-span-3"
               />
 

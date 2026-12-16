@@ -1,6 +1,8 @@
 defmodule ClaperWeb.UserOidcTrustEmailVerifiedTest do
   use Claper.DataCase, async: false
 
+  import Claper.AccountsFixtures
+
   alias Claper.Accounts
   alias Claper.Accounts.Oidc
   alias ClaperWeb.UserOidcAuth
@@ -80,12 +82,7 @@ defmodule ClaperWeb.UserOidcTrustEmailVerifiedTest do
   end
 
   describe "first sign-in" do
-    # config/runtime.exs replaces the test adapter with the one MAIL_TRANSPORT selects.
-    setup do
-      mailer_config = Application.get_env(:claper, Claper.Mailer)
-      Application.put_env(:claper, Claper.Mailer, adapter: Swoosh.Adapters.Test)
-      on_exit(fn -> Application.put_env(:claper, Claper.Mailer, mailer_config) end)
-    end
+    setup :use_test_mailer
 
     test "a trusted provider asserting the claim signs in without a confirmation" do
       provider = stored_provider(%{trust_email_verified: true})
@@ -122,6 +119,76 @@ defmodule ClaperWeb.UserOidcTrustEmailVerifiedTest do
     test "a trusted provider denying the claim still emails a confirmation" do
       assert_confirmation_required(%{"email_verified" => false})
     end
+  end
+
+  describe "first sign-in onto an existing local account" do
+    setup :use_test_mailer
+
+    # Red if the `attrs[:email_verified] == true` branch goes back to
+    # `create_verified_oidc_identity` for an existing account, that is if
+    # `is_nil(get_user_by_email(email))` is removed.
+    test "a trusted verified claim does not bind a new identity to an existing account" do
+      victim = user_fixture(%{email: "victim@example.com"})
+      provider = stored_provider(%{trust_email_verified: true})
+
+      assert {:confirmation_sent, secret} =
+               provider
+               |> attrs_for(%{
+                 "sub" => "attacker-sub",
+                 "email" => victim.email,
+                 "email_verified" => true
+               })
+               |> authenticate()
+
+      assert_received {:oidc_confirmation_token, token}
+      assert Accounts.get_oidc_user_by_issuer_and_sub(@issuer, "attacker-sub") == nil
+      assert Accounts.get_all_oidc_users_by_email(victim.email) == []
+
+      # Linking stays possible, with proof of mailbox ownership.
+      assert {:ok, _identity} = Accounts.confirm_oidc_identity(token, secret)
+
+      identity = Accounts.get_oidc_user_by_issuer_and_sub(@issuer, "attacker-sub")
+      assert identity.user_id == victim.id
+      assert identity.verified_at
+    end
+
+    test "a trusted verified claim on a fresh address still creates the identity directly" do
+      provider = stored_provider(%{trust_email_verified: true})
+
+      assert {:ok, identity} =
+               provider
+               |> attrs_for(%{
+                 "sub" => "fresh-sub",
+                 "email" => "fresh@example.com",
+                 "email_verified" => true
+               })
+               |> authenticate()
+
+      assert identity.verified_at
+      assert identity.user.email == "fresh@example.com"
+      refute_received {:oidc_confirmation_token, _}
+    end
+
+    test "an untrusted provider still requires the emailed confirmation for an existing account" do
+      victim = user_fixture(%{email: "victim@example.com"})
+      provider = stored_provider(%{trust_email_verified: false})
+
+      assert {:confirmation_sent, _secret} =
+               provider
+               |> attrs_for(%{"email" => victim.email, "email_verified" => true})
+               |> authenticate()
+
+      assert_received {:oidc_confirmation_token, _token}
+      assert Accounts.get_oidc_user_by_issuer_and_sub(@issuer, "sub-1") == nil
+      assert Accounts.get_all_oidc_users_by_email(victim.email) == []
+    end
+  end
+
+  # config/runtime.exs replaces the test adapter with the one MAIL_TRANSPORT selects.
+  defp use_test_mailer(_context) do
+    mailer_config = Application.get_env(:claper, Claper.Mailer)
+    Application.put_env(:claper, Claper.Mailer, adapter: Swoosh.Adapters.Test)
+    on_exit(fn -> Application.put_env(:claper, Claper.Mailer, mailer_config) end)
   end
 
   defp assert_confirmation_required(extra_claims) do
