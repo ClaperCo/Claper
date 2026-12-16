@@ -63,6 +63,13 @@ defmodule Claper.Accounts.Oidc.User do
       :refresh_token
     ])
     |> validate_required([:sub, :email, :issuer, :provider, :id_token, :user_id])
+    # roles, organization and photo_url are varchar(255) columns. A mapped claim may be
+    # arbitrarily long (it is comma-joined from a list), and Postgres would then raise an
+    # uncaught error on insert/update; a changeset error is handled as a failed sign-in.
+    # The count matches the column: Postgres counts characters, not graphemes or bytes.
+    |> validate_length(:roles, max: 255, count: :codepoints)
+    |> validate_length(:organization, max: 255, count: :codepoints)
+    |> validate_length(:photo_url, max: 255, count: :codepoints)
     |> unique_constraint([:issuer, :sub])
   end
 end

@@ -277,4 +277,104 @@ defmodule ClaperWeb.UserOidcClaimMappingTest do
       assert stored.photo_url == "https://img.example/a.png"
     end
   end
+
+  describe "a mapped value longer than its column" do
+    # config/runtime.exs replaces the test adapter with the one MAIL_TRANSPORT selects.
+    setup do
+      mailer_config = Application.get_env(:claper, Claper.Mailer)
+      Application.put_env(:claper, Claper.Mailer, adapter: Swoosh.Adapters.Test)
+      on_exit(fn -> Application.put_env(:claper, Claper.Mailer, mailer_config) end)
+    end
+
+    # 50 * 5 + 49 = 299 bytes, i.e. over the 255-character column.
+    @long_value Enum.join(List.duplicate("admin", 50), ",")
+
+    defp long_claims(value) do
+      claims(%{"email" => "long@example.com", "long_roles" => value})
+    end
+
+    defp authenticate_long(attrs) do
+      Accounts.authenticate_oidc_identity(attrs, fn token ->
+        send(self(), {:oidc_confirmation_token, token})
+        "https://claper.test/users/auth/confirm/#{token}"
+      end)
+    end
+
+    test "a new account's confirmation fails cleanly instead of raising on the insert" do
+      provider = stored_provider(%{claim_roles: "long_roles"})
+      attrs = UserOidcAuth.identity_attrs(provider, token(), long_claims(@long_value))
+
+      # The defect's trigger: the scalarized value is over the column's limit.
+      assert byte_size(attrs.roles) > 255
+
+      assert {:confirmation_sent, secret} = authenticate_long(attrs)
+      assert_received {:oidc_confirmation_token, token}
+
+      # Before the fix this line raises Postgrex.Error (SQLSTATE 22001) instead of returning.
+      assert :error == Accounts.confirm_oidc_identity(token, secret)
+
+      assert Accounts.get_oidc_user_by_issuer_and_sub("https://issuer.example", "sub-1") == nil
+    end
+
+    test "an already-linked verified account is refused, not raised on the update" do
+      provider = stored_provider(%{claim_roles: "long_roles"})
+
+      assert {:confirmation_sent, secret} =
+               authenticate_long(
+                 UserOidcAuth.identity_attrs(provider, token(), long_claims("admin"))
+               )
+
+      assert_received {:oidc_confirmation_token, token}
+      assert {:ok, identity} = Accounts.confirm_oidc_identity(token, secret)
+      assert identity.verified_at
+
+      long = UserOidcAuth.identity_attrs(provider, token(), long_claims(@long_value))
+      assert byte_size(long.roles) > 255
+
+      # Before the fix this raises Postgrex.Error instead of returning the managed error.
+      assert {:error, :invalid_user} ==
+               Accounts.authenticate_oidc_identity(long, fn _token ->
+                 flunk("a verified binding must not ask for confirmation")
+               end)
+
+      stored = Accounts.get_oidc_user_by_issuer_and_sub("https://issuer.example", "sub-1")
+      assert stored.id == identity.id
+      assert stored.roles == "admin"
+    end
+
+    test "a value of exactly 255 characters is still accepted" do
+      value = String.duplicate("a", 255)
+      provider = stored_provider(%{claim_roles: "long_roles"})
+
+      assert {:confirmation_sent, secret} =
+               authenticate_long(
+                 UserOidcAuth.identity_attrs(provider, token(), long_claims(value))
+               )
+
+      assert_received {:oidc_confirmation_token, token}
+      assert {:ok, _identity} = Accounts.confirm_oidc_identity(token, secret)
+
+      assert Accounts.get_oidc_user_by_issuer_and_sub("https://issuer.example", "sub-1").roles ==
+               value
+    end
+
+    test "the limit is characters, not bytes: 400 bytes of 200 characters are accepted" do
+      value = String.duplicate("é", 200)
+      assert byte_size(value) == 400
+      assert String.length(value) == 200
+
+      provider = stored_provider(%{claim_roles: "long_roles"})
+
+      assert {:confirmation_sent, secret} =
+               authenticate_long(
+                 UserOidcAuth.identity_attrs(provider, token(), long_claims(value))
+               )
+
+      assert_received {:oidc_confirmation_token, token}
+      assert {:ok, _identity} = Accounts.confirm_oidc_identity(token, secret)
+
+      assert Accounts.get_oidc_user_by_issuer_and_sub("https://issuer.example", "sub-1").roles ==
+               value
+    end
+  end
 end
