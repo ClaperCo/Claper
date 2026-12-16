@@ -96,9 +96,10 @@ defmodule Claper.Accounts.Oidc.WorkerSupervisor do
     # bounds a worker that crashes for another reason.
     #
     # oidcc's random_exponential starts at max(backoff_min, backoff_max / 3), so the discovery of an
-    # unreachable provider is retried roughly every 10-30 s. A failure of the *key set* alone is not
-    # retried on that path (oidcc reloads the configuration and skips an unchanged jwks_uri), which
-    # is why Claper.Accounts.Oidc.JwksWatchdog re-arms it separately.
+    # unreachable provider is retried roughly every 10-30 s. A failure of the *key set* alone, on the
+    # first load or on a periodic reload, is not retried on that path (oidcc reloads the
+    # configuration and skips an unchanged jwks_uri), which is why
+    # Claper.Accounts.Oidc.JwksWatchdog reloads the key sets separately, missing or loaded.
     spec =
       {Oidcc.ProviderConfiguration.Worker,
        %{

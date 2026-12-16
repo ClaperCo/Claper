@@ -1,20 +1,29 @@
 defmodule Claper.Accounts.Oidc.JwksWatchdog do
   @moduledoc """
-  Re-arms the key-set load of a provider whose configuration loaded but whose JWKS did not.
+  Reloads the key sets that `oidcc` does not reload by itself.
 
   `oidcc` retries a failed JWKS load by reloading the *configuration*
   (`oidcc_provider_configuration_worker.erl`, `handle_continue(load_configuration, …)`), and that
-  path skips `load_jwks` when the configuration, and therefore its `jwks_uri`, is unchanged. A
-  provider that answers discovery and then fails its key-set request once therefore keeps a live
-  worker with an empty key set, and every sign-in of that provider fails until the node is
-  restarted. `refresh_jwks/1` re-runs `load_jwks` itself, so this process calls it on the workers
-  whose keys are still missing.
+  path skips `load_jwks` when the configuration, and therefore its `jwks_uri`, is unchanged. One
+  failed key-set request therefore ends the reloads of a live worker, until the node is restarted:
 
-  The first reload is requested on the first check that sees the key set missing, and the next one
-  5 minutes later at the earliest, per provider. Loaded keys or a new worker process end the
-  episode, so the next failure is handled at once again.
+    * when it was the first one, the worker has no keys and every sign-in of the provider fails;
+    * when it was a periodic one, the worker keeps its old keys, so it trusts a key the provider
+      has withdrawn and refuses the tokens signed with a new one.
+
+  `refresh_jwks/1` re-runs `load_jwks` itself, so this process calls it on every worker whose
+  configuration is loaded, at one of two cadences:
+
+    * a *missing* key set is reloaded on the first check that sees it missing, and then 5 minutes
+      later at the earliest. Loaded keys or a new worker process end the episode, so the next
+      failure is handled at once again;
+    * a *loaded* key set is reloaded every 5 minutes, the first time 5 minutes after the first
+      check that sees the worker. Nothing tells from here whether the worker's own reload is still
+      scheduled, so it is done for every provider.
   """
   use GenServer
+
+  require Logger
 
   alias Claper.Accounts.Oidc.WorkerSupervisor
 
@@ -38,24 +47,35 @@ defmodule Claper.Accounts.Oidc.JwksWatchdog do
   # chain per interval is still added during such an outage; they all end once discovery answers.
   @retry_interval 300_000
 
+  # oidcc schedules its reload at the expiry of the key set (15 min by default) and never retries a
+  # failed one, so this is the only thing that then replaces a key set after a rotation, or drops a
+  # withdrawn key. Five minutes bounds both, at 12 small requests per hour and per provider.
+  @refresh_interval 300_000
+
   # A check waits up to 5 s for each worker that is blocked in an HTTP request.
   @check_timeout 30_000
 
   def start_link(opts \\ []) do
-    GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+    GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, __MODULE__))
   end
 
   @doc """
-  Requests a key-set reload from every running provider worker whose key set is missing, unless one
-  was already requested from that worker within the retry interval.
+  Requests a key-set reload from every running provider worker that is due for one: a missing key
+  set at most once per retry interval, a loaded one once per refresh interval.
   """
-  def check do
-    GenServer.call(__MODULE__, :check, @check_timeout)
+  def check(server \\ __MODULE__) do
+    GenServer.call(server, :check, @check_timeout)
   end
 
   @impl true
   def init(opts) do
-    state = %{interval: Keyword.get(opts, :interval, @interval), rearmed: %{}}
+    state = %{
+      interval: Keyword.get(opts, :interval, @interval),
+      retry_interval: Keyword.get(opts, :retry_interval, @retry_interval),
+      refresh_interval: Keyword.get(opts, :refresh_interval, @refresh_interval),
+      rearmed: %{}
+    }
+
     {:ok, state, {:continue, :schedule}}
   end
 
@@ -79,7 +99,7 @@ defmodule Claper.Accounts.Oidc.JwksWatchdog do
   defp check_providers(state) do
     rearmed =
       for name <- WorkerSupervisor.provider_names(),
-          entry = check_provider(name, state.rearmed[name]),
+          entry = check_provider(name, state.rearmed[name], state),
           into: %{},
           do: {name, entry}
 
@@ -90,27 +110,59 @@ defmodule Claper.Accounts.Oidc.JwksWatchdog do
   #
   # A worker that has not loaded its discovery document yet is left to its own backoff: `load_jwks`
   # matches the stored configuration, so the request would crash it.
-  defp check_provider(name, entry) do
+  defp check_provider(name, entry, state) do
     pid = Process.whereis(name)
 
-    if missing_keys?(name), do: rearm_if_due(name, pid, entry), else: nil
+    case key_set(name) do
+      :not_loaded -> nil
+      :missing -> check_missing(name, pid, entry, state.retry_interval)
+      :loaded -> check_loaded(name, pid, entry, state.refresh_interval)
+    end
   catch
     # The worker is gone, or blocked in an HTTP request, so the state of its keys is unknown: the
     # entry is kept, as forgetting it would allow a reload before the interval has elapsed.
-    :exit, _reason -> entry
+    #
+    # Every class is caught, not only exits: a key set this process cannot read, or a table that is
+    # gone because the worker disappeared mid-check, raises. That must not take the watchdog down:
+    # the other providers are still checked on this tick.
+    kind, reason ->
+      Logger.warning(
+        "JWKS check of #{inspect(name)} failed: #{Exception.format(kind, reason, __STACKTRACE__)}"
+      )
+
+      entry
   end
 
-  defp rearm_if_due(name, pid, entry) do
+  # The wait that follows the reload of a loaded key set does not apply to one that has gone missing
+  # since: that is a new failure, so it is handled at once.
+  defp check_missing(name, pid, %{key_set: :loaded}, interval),
+    do: rearm_if_due(name, pid, nil, :missing, interval)
+
+  defp check_missing(name, pid, entry, interval),
+    do: rearm_if_due(name, pid, entry, :missing, interval)
+
+  defp check_loaded(name, pid, %{pid: pid} = entry, interval),
+    do: rearm_if_due(name, pid, entry, :loaded, interval)
+
+  # A worker that was not seen yet, or that replaced the one that was, is only scheduled: oidcc has
+  # just loaded its key set, or its own timer is armed.
+  defp check_loaded(_name, pid, _unseen, interval), do: entry(pid, :loaded, interval)
+
+  defp rearm_if_due(name, pid, entry, key_set, interval) do
     now = System.monotonic_time(:millisecond)
 
     case entry do
       %{pid: ^pid, next_at: next_at} when next_at > now ->
-        entry
+        %{entry | key_set: key_set}
 
       _none_expired_or_other_worker ->
         rearm(name)
-        %{pid: pid, next_at: now + @retry_interval}
+        entry(pid, key_set, interval)
     end
+  end
+
+  defp entry(pid, key_set, interval) do
+    %{pid: pid, key_set: key_set, next_at: System.monotonic_time(:millisecond) + interval}
   end
 
   # Casts the reload, then waits for the worker to answer. oidcc does not export the form that
@@ -123,18 +175,29 @@ defmodule Claper.Accounts.Oidc.JwksWatchdog do
     :exit, _reason -> :ok
   end
 
-  defp missing_keys?(name) do
+  defp key_set(name) do
     case @worker.get_provider_configuration(name) do
-      :undefined -> false
-      _configuration -> empty_key_set?(@worker.get_jwks(name))
+      :undefined -> :not_loaded
+      _configuration -> key_set_state(@worker.get_jwks(name))
     end
   end
 
-  defp empty_key_set?(:undefined), do: true
+  defp key_set_state(:undefined), do: :missing
+
+  # `:jose_jwk.from/1` returns an error instead of raising, and oidcc stores it as the key set, when
+  # the `jwks_uri` answers 200 with a JSON body that is not a key set.
+  defp key_set_state({:error, _reason}), do: :missing
 
   # Only an empty *set* is missing: a `jwks_uri` that serves a single bare key has no "keys" list
   # but is loaded.
-  defp empty_key_set?(jwks) do
-    match?(%JOSE.JWK{keys: {:jose_jwk_set, []}}, JOSE.JWK.from_record(jwks))
+  defp key_set_state(jwks) do
+    case JOSE.JWK.from_record(jwks) do
+      %JOSE.JWK{keys: {:jose_jwk_set, []}} -> :missing
+      %JOSE.JWK{} -> :loaded
+      _other -> :missing
+    end
+  rescue
+    # A value that is not a JWK record is not a key set.
+    FunctionClauseError -> :missing
   end
 end
