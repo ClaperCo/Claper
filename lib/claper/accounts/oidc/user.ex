@@ -65,16 +65,12 @@ defmodule Claper.Accounts.Oidc.User do
       :refresh_token
     ])
     |> validate_required([:sub, :email, :issuer, :provider, :id_token, :user_id])
-    # roles, organization and photo_url are varchar(255) columns. A mapped claim may be
-    # arbitrarily long (it is comma-joined from a list), and Postgres would then raise an
-    # uncaught error on insert/update; a changeset error is handled as a failed sign-in.
-    # The count matches the column: Postgres counts characters, not graphemes or bytes.
-    |> validate_length(:roles, max: 255, count: :codepoints)
-    |> validate_length(:organization, max: 255, count: :codepoints)
-    |> validate_length(:photo_url, max: 255, count: :codepoints)
-    # groups is a varchar(255)[] column: Postgres applies the limit to every element, and
-    # would raise the same uncaught error (22001). On a list, validate_length/3 counts the
-    # elements rather than their characters, so each one is checked here, in codepoints.
+    # roles, organization and photo_url are text columns and carry no length limit: a list
+    # claim is comma-joined, so it is arbitrarily long, and refusing the sign-in over it told
+    # the user a false story (an expired link, an account that cannot sign in).
+    # groups keeps its cap: it is a varchar(255)[] column, Postgres applies the limit to every
+    # element and would raise an uncaught error (22001). On a list, validate_length/3 counts
+    # the elements rather than their characters, so each one is checked here, in codepoints.
     |> validate_groups_element_length()
     |> unique_constraint([:issuer, :sub])
   end
