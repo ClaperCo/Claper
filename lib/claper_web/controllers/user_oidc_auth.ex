@@ -256,6 +256,18 @@ defmodule ClaperWeb.UserOidcAuth do
              claims: claims
            }}
 
+        # A provider that answers 200 without an id token — an administrator who removed
+        # the "openid" scope, a non-compliant or compromised one — comes back as
+        # %Oidcc.Token{id: :none}, and one that omits the access token as
+        # %Oidcc.Token{access: :none}. Neither shape may fall through the `case`: a
+        # CaseClauseError reports the unmatched token struct itself, so the id token,
+        # the access token and the refresh token would land in the log verbatim.
+        {:ok, %Oidcc.Token{id: :none}} ->
+          {:error, :no_id_token}
+
+        {:ok, _other} ->
+          {:error, :incomplete_token_response}
+
         {:error, reason} ->
           {:error, reason}
       end
