@@ -225,6 +225,152 @@ defmodule ClaperWeb.UserOidcGroupsTest do
     end
   end
 
+  describe "a group name longer than the column" do
+    # config/runtime.exs replaces the test adapter with the one MAIL_TRANSPORT selects.
+    setup do
+      mailer_config = Application.get_env(:claper, Claper.Mailer)
+      Application.put_env(:claper, Claper.Mailer, adapter: Swoosh.Adapters.Test)
+      on_exit(fn -> Application.put_env(:claper, Claper.Mailer, mailer_config) end)
+    end
+
+    defp bounded_attrs(provider, groups) do
+      UserOidcAuth.identity_attrs(
+        provider,
+        token(),
+        claims(%{"email" => "long-group@example.com", "groups" => groups})
+      )
+    end
+
+    defp start_bounded_sign_in(attrs) do
+      assert {:confirmation_sent, secret} =
+               Accounts.authenticate_oidc_identity(attrs, fn token ->
+                 send(self(), {:oidc_confirmation_token, token})
+                 "https://claper.test/users/auth/confirm/#{token}"
+               end)
+
+      assert_received {:oidc_confirmation_token, token}
+      {token, secret}
+    end
+
+    defp confirm_bounded_account(attrs) do
+      {token, secret} = start_bounded_sign_in(attrs)
+      assert {:ok, identity} = Accounts.confirm_oidc_identity(token, secret)
+      assert identity.verified_at
+      identity
+    end
+
+    # Signs in to an already-linked identity, which must be refused without a confirmation.
+    defp assert_linked_sign_in_refused(attrs) do
+      assert {:error, :invalid_user} =
+               Accounts.authenticate_oidc_identity(attrs, fn _token ->
+                 flunk("a verified binding must not ask for confirmation")
+               end)
+    end
+
+    defp bounded_identity,
+      do: Accounts.get_oidc_user_by_issuer_and_sub("https://issuer.example", "sub-1")
+
+    defp groups_changeset(groups) do
+      attrs = %{
+        sub: "sub-1",
+        issuer: "https://issuer.example",
+        email: "long-group@example.com",
+        provider: "corp-sso",
+        id_token: "id-token",
+        user_id: 1,
+        groups: groups
+      }
+
+      Oidc.User.changeset(%Oidc.User{}, attrs)
+    end
+
+    test "in a list, it fails the confirmation of a new account" do
+      name = String.duplicate("a", 256)
+      attrs = bounded_attrs(stored_provider(), [name])
+      assert attrs.groups == [name]
+
+      {token, secret} = start_bounded_sign_in(attrs)
+      assert Accounts.confirm_oidc_identity(token, secret) == :error
+      assert bounded_identity() == nil
+    end
+
+    test "as a string, it fails the confirmation of a new account" do
+      name = String.duplicate("a", 256)
+      attrs = bounded_attrs(stored_provider(), name)
+      assert attrs.groups == [name]
+
+      {token, secret} = start_bounded_sign_in(attrs)
+      assert Accounts.confirm_oidc_identity(token, secret) == :error
+      assert bounded_identity() == nil
+    end
+
+    test "it fails the sign-in of a linked account and leaves its groups unchanged" do
+      provider = stored_provider()
+      identity = provider |> bounded_attrs(["admins"]) |> confirm_bounded_account()
+
+      provider |> bounded_attrs([String.duplicate("a", 256)]) |> assert_linked_sign_in_refused()
+
+      stored = bounded_identity()
+      assert stored.id == identity.id
+      assert stored.groups == ["admins"]
+    end
+
+    test "a name of exactly 255 characters is stored, one more is refused" do
+      provider = stored_provider()
+      name = String.duplicate("a", 255)
+
+      identity = provider |> bounded_attrs([name]) |> confirm_bounded_account()
+      assert bounded_identity().id == identity.id
+      assert bounded_identity().groups == [name]
+
+      provider |> bounded_attrs([name <> "a"]) |> assert_linked_sign_in_refused()
+      assert bounded_identity().groups == [name]
+    end
+
+    test "the limit counts characters, not bytes" do
+      provider = stored_provider()
+      name = String.duplicate("é", 255)
+      assert byte_size(name) == 510
+
+      identity = provider |> bounded_attrs([name]) |> confirm_bounded_account()
+      assert bounded_identity().id == identity.id
+      assert bounded_identity().groups == [name]
+
+      provider |> bounded_attrs([name <> "é"]) |> assert_linked_sign_in_refused()
+      assert bounded_identity().groups == [name]
+    end
+
+    test "the changeset carries an error on groups" do
+      changeset = groups_changeset([String.duplicate("a", 256)])
+      refute changeset.valid?
+
+      assert {"should be at most %{count} character(s)",
+              [count: 255, validation: :length, kind: :max, type: :string]} =
+               changeset.errors[:groups]
+
+      # 128 graphemes, but the 256 characters Postgres counts.
+      refute groups_changeset([String.duplicate("e\u0301", 128)]).valid?
+
+      for groups <- [["admins"], nil, []] do
+        assert groups_changeset(groups).valid?
+      end
+    end
+
+    test "a short name still confirms, and is refused only beside one that is too long" do
+      provider = stored_provider()
+      identity = provider |> bounded_attrs(["admins"]) |> confirm_bounded_account()
+      assert identity.groups == ["admins"]
+      assert bounded_identity().id == identity.id
+      assert bounded_identity().groups == ["admins"]
+
+      provider
+      |> bounded_attrs(["staff", String.duplicate("a", 256)])
+      |> assert_linked_sign_in_refused()
+
+      assert bounded_identity().groups == ["admins"]
+    end
+  end
+
   test "the groups of an identity are still stored as an array of strings" do
     assert Oidc.User.__schema__(:type, :groups) == {:array, :string}
   end

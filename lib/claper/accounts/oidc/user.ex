@@ -22,6 +22,8 @@ defmodule Claper.Accounts.Oidc.User do
           updated_at: NaiveDateTime.t()
         }
 
+  @groups_max_length 255
+
   schema "oidc_users" do
     field :sub, :string
     field :name, :string
@@ -70,6 +72,29 @@ defmodule Claper.Accounts.Oidc.User do
     |> validate_length(:roles, max: 255, count: :codepoints)
     |> validate_length(:organization, max: 255, count: :codepoints)
     |> validate_length(:photo_url, max: 255, count: :codepoints)
+    # groups is a varchar(255)[] column: Postgres applies the limit to every element, and
+    # would raise the same uncaught error (22001). On a list, validate_length/3 counts the
+    # elements rather than their characters, so each one is checked here, in codepoints.
+    |> validate_groups_element_length()
     |> unique_constraint([:issuer, :sub])
   end
+
+  defp validate_groups_element_length(changeset) do
+    groups = get_field(changeset, :groups)
+
+    if is_list(groups) && is_nil(changeset.errors[:groups]) &&
+         Enum.any?(groups, &group_too_long?/1) do
+      add_error(changeset, :groups, "should be at most %{count} character(s)",
+        count: @groups_max_length,
+        validation: :length,
+        kind: :max,
+        type: :string
+      )
+    else
+      changeset
+    end
+  end
+
+  defp group_too_long?(group),
+    do: is_binary(group) && length(String.codepoints(group)) > @groups_max_length
 end
