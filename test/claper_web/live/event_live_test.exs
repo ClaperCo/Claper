@@ -589,6 +589,16 @@ defmodule ClaperWeb.EventLiveTest do
       assert has_element?(manage_live, "#reply-#{first_reply.uuid}", "Thanks for the question!")
       assert has_element?(manage_live, "#reply-#{second_reply.uuid}", "Here is one more detail")
 
+      assert has_element?(
+               manage_live,
+               ~s(#reply-#{first_reply.uuid}[tabindex="0"].outline-none)
+             )
+
+      assert has_element?(
+               manage_live,
+               ~s(#reply-#{first_reply.uuid} button[phx-click="delete-reply"][class*="group-focus-within/reply:opacity-100"])
+             )
+
       manage_live
       |> element(~s(#reply-#{first_reply.uuid} button[phx-click="delete-reply"]))
       |> render_click()
@@ -633,6 +643,16 @@ defmodule ClaperWeb.EventLiveTest do
       assert has_element?(
                manage_live,
                ~s(#pending-post-list button[phx-click="approve"][phx-value-id="#{post.uuid}"])
+             )
+
+      assert has_element?(
+               manage_live,
+               ~s(#pending-post-list div.group[tabindex="0"].rounded-lg.outline-none)
+             )
+
+      assert has_element?(
+               manage_live,
+               ~s(#pending-post-list div.group[tabindex="0"] div[class*="group-focus-within:opacity-100"])
              )
 
       manage_live

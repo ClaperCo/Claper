@@ -15,7 +15,11 @@ defmodule ClaperWeb.EventLive.ManageablePostComponent do
       |> assign(:avatar_emoji, avatar_emoji(assigns.post))
 
     ~H"""
-    <div id={"#{@id}"} class="flex items-end gap-2 group">
+    <div
+      id={"#{@id}"}
+      tabindex="0"
+      class="flex items-end gap-2 group rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary-400"
+    >
       <!-- Left: time + avatar -->
       <div class="flex flex-col items-center gap-2 shrink-0">
         <span class="text-xs text-gray-400 leading-4">
@@ -340,7 +344,8 @@ defmodule ClaperWeb.EventLive.ManageablePostComponent do
         <div
           :for={reply <- @post.replies}
           id={"reply-#{reply.uuid}"}
-          class="group/reply mt-2 ml-2 border-l-2 border-primary-400 py-1 pl-3 pr-2 text-sm text-gray-700"
+          tabindex="0"
+          class="group/reply mt-2 ml-2 border-l-2 border-primary-400 py-1 pl-3 pr-2 text-sm text-gray-700 outline-none"
         >
           <div class="mb-0.5 flex min-h-5 items-center gap-2">
             <p class="text-[10px] font-bold uppercase tracking-wide text-gray-500">
