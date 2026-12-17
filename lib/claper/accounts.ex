@@ -262,6 +262,25 @@ defmodule Claper.Accounts do
   end
 
   @doc """
+  Returns true when a visitor may register a new password account.
+
+  Two switches gate it, and they are the same two the registration route uses:
+
+    1. `Claper.Settings.enable_account_creation?/0`: the `enable_account_creation`
+       row in the database, `true` when no row exists;
+    2. `Claper.Accounts.Oidc.password_login_disabled?/0` being false: registering a
+       local password account is pointless on an installation that can only be
+       entered through OIDC.
+
+  Any link pointing at `/users/register` is rendered only when this returns true,
+  so the link never leads to the block on that route.
+  """
+  def account_creation_allowed? do
+    Claper.Settings.enable_account_creation?() and
+      not Claper.Accounts.Oidc.password_login_disabled?()
+  end
+
+  @doc """
   Returns an `%Ecto.Changeset{}` for tracking user changes.
 
   ## Examples
@@ -741,13 +760,14 @@ defmodule Claper.Accounts do
   @doc """
   Signs in an OIDC identity, which is bound to a local account by issuer and subject.
 
-  Returns `{:ok, oidc_user}` for a verified binding, or for a new identity when
-  `email_verified: true`, meaning the provider asserted a verified email and the
-  administrator chose to trust that assertion. Otherwise nothing is linked:
-  a single-use link valid for 15 minutes is emailed and
-  `{:confirmation_sent, browser_secret}` is returned. The initiating browser must
-  keep the secret and present it with the emailed token to
-  `confirm_oidc_identity/2`. Unverified bindings are confirmed once through the
+  Returns `{:ok, oidc_user}` for a binding that is already verified (`verified_at`
+  is set), and for a new identity whose attributes carry `email_verified: true`,
+  which the caller sets only when an administrator marked the provider as trusting
+  the claim. In every other case nothing is linked: a single-use
+  link valid for 15 minutes is emailed and `{:confirmation_sent, browser_secret}`
+  is returned. The initiating browser must keep the secret and present it with
+  the emailed token to `confirm_oidc_identity/2`, which returns `{:ok, oidc_user}`
+  once the link is consumed. Unverified bindings are confirmed once through the
   bound account's email.
   """
   def authenticate_oidc_identity(attrs, confirmation_url_fun)
@@ -795,9 +815,17 @@ defmodule Claper.Accounts do
     email = attrs[:email]
 
     cond do
-      not valid_oidc_email?(email) -> {:error, :missing_email}
-      attrs[:email_verified] == true -> create_verified_oidc_identity(attrs, email)
-      true -> request_oidc_confirmation(attrs, email, confirmation_url_fun)
+      not valid_oidc_email?(email) ->
+        {:error, :missing_email}
+
+      # A trusted claim only opens the creation of an identity for an address no
+      # local account uses. Linking to an existing account always requires proof
+      # of mailbox ownership, through the emailed link.
+      attrs[:email_verified] == true and is_nil(get_user_by_email(email)) ->
+        create_verified_oidc_identity(attrs, email)
+
+      true ->
+        request_oidc_confirmation(attrs, email, confirmation_url_fun)
     end
   end
 
@@ -808,9 +836,6 @@ defmodule Claper.Accounts do
 
       identity.verified_at ->
         update_oidc_identity(identity, attrs)
-
-      attrs[:email_verified] == true and attrs[:email] == identity.user.email ->
-        update_oidc_identity(identity, attrs, verify: true)
 
       true ->
         request_oidc_confirmation(attrs, identity.user.email, confirmation_url_fun)

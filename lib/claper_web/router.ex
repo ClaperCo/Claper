@@ -162,11 +162,14 @@ defmodule ClaperWeb.Router do
     post("/users/confirm", UserConfirmationController, :create)
     get("/users/confirm/:token", UserConfirmationController, :update)
 
-    get("/users/oidc", UserOidcAuth, :new)
-    get("/users/oidc/callback", UserOidcAuth, :callback)
-    get("/users/oidc/confirm", UserOidcAuth, :check_email)
-    get("/users/oidc/confirm/:token", UserOidcAuth, :show_confirm)
-    post("/users/oidc/confirm/:token", UserOidcAuth, :confirm)
+    get("/users/auth/confirm", UserOidcAuth, :check_email)
+    get("/users/auth/confirm/:token", UserOidcAuth, :show_confirm)
+    post("/users/auth/confirm/:token", UserOidcAuth, :confirm)
+
+    # These literal routes must stay above the provider wildcard, which would
+    # otherwise capture "confirm" as a slug.
+    get("/users/auth/:provider", UserOidcAuth, :new)
+    get("/users/auth/:provider/callback", UserOidcAuth, :callback)
   end
 
   # Registration changes the signed-in user's trusted platforms. Unlike LTI

@@ -1,3 +1,21 @@
+## v3.4.0
+
+### ⚠️ Breaking changes
+
+- `DISABLE_PASSWORD_LOGIN` and `ENABLE_ACCOUNT_CREATION` are no longer read or written at start-up, so installations that set them restart with password login and account creation **enabled**. `disable_password_login` only takes effect while an OIDC provider is **active in the database**.
+- `OIDC_*` variables are ignored and `/users/oidc` and `/users/oidc/callback` are gone, so environment-only OIDC setups **lose sign-in**. Email confirmation, used by every provider, moved from `/users/oidc/confirm*` to `/users/auth/confirm*`.
+- `OIDC_PROPERTY_MAPPINGS` is gone: `roles`, `organization` and `photo_url` are mapped **per provider** in `/admin/oidc_providers`, empty until an administrator sets them. `OIDC_AUTO_REDIRECT_LOGIN` is no longer read: `/users/log_in` redirects to the one provider marked **Auto-redirect login**.
+- `OIDC_TRUST_EMAIL_VERIFIED` is no longer read either: a provider marked **Trust the email_verified claim** skips the emailed confirmation when the token asserts `email_verified`. Off by default, so an existing installation behaves as before.
+
+### Upgrade notes
+
+- Set both switches in `/admin/settings`, recreate your provider in `/admin/oidc_providers`, and change the redirect URI registered at your identity provider from `/users/oidc/callback` to `/users/auth/<slug>/callback`, where `<slug>` is the provider's slug in `/admin/oidc_providers`.
+
+### Features
+
+- Configure OIDC providers from the admin panel (`/admin/oidc_providers`): several providers can be active at once, each with its own issuer and credentials, all stored in the database. (#276)
+- Password login and account creation are switches in `/admin/settings`, stored in the database. (#276)
+
 ## v3.3.0
 
 ### Upgrade notes

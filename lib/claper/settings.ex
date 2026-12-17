@@ -80,6 +80,49 @@ defmodule Claper.Settings do
   end
 
   @doc """
+  Reads a boolean setting stored in `global_configs`.
+
+  A `global_configs` row for `key` whose value is not nil wins: the setting is
+  true only when that value is `"true"`. Otherwise the second argument, the
+  default, is returned.
+
+  A row cleared with `clear/1` (both `value` and `encrypted_value` nil) counts
+  as absent, so clearing a setting hands it back to that default.
+  """
+  def get_bool(key, default) when is_binary(key) and is_boolean(default) do
+    case get(key) do
+      nil -> default
+      value -> value == "true"
+    end
+  end
+
+  @doc """
+  Raw administrator switch for disabling password login.
+
+  The stored `disable_password_login` row wins when it exists; otherwise the
+  constant default `false` applies.
+
+  This is not the effective decision: always go through
+  `Claper.Accounts.Oidc.password_login_disabled?/0`, which additionally
+  requires `Claper.Accounts.Oidc.any_provider_enabled?/0`. Without that
+  anti-lockout guard, this switch alone would lock everybody out, including
+  the seeded default admin, when no OIDC provider can be used.
+  """
+  def disable_password_login? do
+    get_bool("disable_password_login", false)
+  end
+
+  @doc """
+  Returns true when new accounts may be registered with a password.
+
+  The stored `enable_account_creation` row wins when it exists; otherwise the
+  constant default `true` applies.
+  """
+  def enable_account_creation? do
+    get_bool("enable_account_creation", true)
+  end
+
+  @doc """
   Clears a setting value (sets both value and encrypted_value to nil).
   """
   def clear(key) when is_binary(key) do
@@ -94,6 +137,10 @@ defmodule Claper.Settings do
 
   @doc """
   Seeds default settings. Inserts rows only if they don't exist.
+
+  `disable_password_login` and `enable_account_creation` are not seeded: they
+  have a constant default and are stored the first time an administrator saves
+  the admin settings screen. An existing row is never overwritten.
   """
   def seed_defaults do
     defaults = [

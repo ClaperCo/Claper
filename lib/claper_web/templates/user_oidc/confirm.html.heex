@@ -9,7 +9,7 @@
           provider: @provider_name
         )}
       </p>
-      <form id="oidc-confirm" action={~p"/users/oidc/confirm/#{@token}"} method="post">
+      <form id="oidc-confirm" action={~p"/users/auth/confirm/#{@token}"} method="post">
         <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
         <button type="submit" class="btn btn-primary">
           {gettext("Confirm and sign in")}

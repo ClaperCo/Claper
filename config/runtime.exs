@@ -65,10 +65,6 @@ end
 
 max_file_size = get_int_from_path_or_env(config_dir, "MAX_FILE_SIZE_MB", 15)
 
-enable_account_creation =
-  get_var_from_path_or_env(config_dir, "ENABLE_ACCOUNT_CREATION", "true")
-  |> String.to_existing_atom()
-
 email_confirmation =
   get_var_from_path_or_env(config_dir, "EMAIL_CONFIRMATION", "false")
   |> String.to_existing_atom()
@@ -131,58 +127,6 @@ same_site_cookie = get_var_from_path_or_env(config_dir, "SAME_SITE_COOKIE", "Lax
 secure_cookie =
   get_var_from_path_or_env(config_dir, "SECURE_COOKIE", "false") |> String.to_existing_atom()
 
-oidc_issuer = get_var_from_path_or_env(config_dir, "OIDC_ISSUER", "https://accounts.google.com")
-
-oidc_client_id = get_var_from_path_or_env(config_dir, "OIDC_CLIENT_ID", nil)
-oidc_client_secret = get_var_from_path_or_env(config_dir, "OIDC_CLIENT_SECRET", nil)
-oidc_scopes = get_var_from_path_or_env(config_dir, "OIDC_SCOPES", "openid email profile")
-oidc_provider_name = get_var_from_path_or_env(config_dir, "OIDC_PROVIDER_NAME", "OpenID Connect")
-oidc_logo_url = get_var_from_path_or_env(config_dir, "OIDC_LOGO_URL", "/images/icons/openid.png")
-
-oidc_auto_redirect_login =
-  get_var_from_path_or_env(config_dir, "OIDC_AUTO_REDIRECT_LOGIN", "false")
-  |> String.to_existing_atom()
-
-# Linking a first OIDC sign-in to an existing account by email requires the user
-# to confirm an emailed link unless the provider's email_verified claim is trusted.
-# Only enable for providers that really verify every address (e.g. Google).
-oidc_trust_email_verified =
-  get_var_from_path_or_env(config_dir, "OIDC_TRUST_EMAIL_VERIFIED", "false")
-  |> String.trim()
-  |> String.downcase() == "true"
-
-oidc_property_mappings =
-  get_var_from_path_or_env(config_dir, "OIDC_PROPERTY_MAPPINGS", nil)
-  |> case do
-    nil ->
-      nil
-
-    mappings ->
-      String.split(mappings, ",")
-      |> Enum.map(&String.split(&1, ":"))
-      |> Enum.into(%{}, fn [key, value] -> {key, value} end)
-  end
-
-oidc_enabled =
-  Enum.all?([oidc_client_id, oidc_client_secret], fn value ->
-    is_binary(value) and String.trim(value) != ""
-  end)
-
-disable_password_login_requested =
-  get_var_from_path_or_env(config_dir, "DISABLE_PASSWORD_LOGIN", "false")
-  |> String.to_existing_atom()
-
-# Only takes effect when OIDC is actually configured -- otherwise every account
-# (including the seeded default admin) would be permanently unable to log in.
-disable_password_login = disable_password_login_requested and oidc_enabled
-
-if disable_password_login_requested and not oidc_enabled do
-  IO.warn(
-    "DISABLE_PASSWORD_LOGIN=true has no effect because OIDC is not configured " <>
-      "(OIDC_CLIENT_ID / OIDC_CLIENT_SECRET are missing or blank). Password login stays enabled."
-  )
-end
-
 allow_unlink_external_provider =
   get_var_from_path_or_env(config_dir, "ALLOW_UNLINK_EXTERNAL_PROVIDER", "true")
   |> String.to_existing_atom()
@@ -219,19 +163,6 @@ languages =
   |> String.split(",")
   |> Enum.map(&String.trim/1)
 
-config :claper, :oidc,
-  enabled: oidc_enabled,
-  issuer: oidc_issuer,
-  client_id: oidc_client_id,
-  client_secret: oidc_client_secret,
-  scopes: String.split(oidc_scopes, " "),
-  provider_name: oidc_provider_name,
-  logo_url: oidc_logo_url,
-  property_mappings: oidc_property_mappings,
-  auto_redirect_login: oidc_auto_redirect_login,
-  disable_password_login: disable_password_login,
-  trust_email_verified: oidc_trust_email_verified
-
 if config_env() != :test do
   config :claper, Claper.Repo,
     url: database_url,
@@ -258,7 +189,6 @@ config :claper, ClaperWeb.Endpoint,
   secure_cookie: secure_cookie
 
 config :claper,
-  enable_account_creation: enable_account_creation,
   email_confirmation: email_confirmation,
   allow_unlink_external_provider: allow_unlink_external_provider,
   logout_redirect_url: logout_redirect_url,
