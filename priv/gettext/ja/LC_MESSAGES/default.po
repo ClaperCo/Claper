@@ -4208,11 +4208,6 @@ msgstr ""
 msgid "Only enable this for a provider that verifies every address it asserts (for example Google). A self-hosted provider can mark an address it does not control as verified; since a trusted claim skips the emailed confirmation, that is an account-takeover path."
 msgstr ""
 
-#: lib/claper_web/live/event_live/manage_audience_responses_component.ex
-#, elixir-autogen, elixir-format
-msgid "%{count} under review"
-msgstr ""
-
 #: lib/claper_web/live/event_live/manage_attendees_options_component.ex
 #, elixir-autogen, elixir-format
 msgid "Disable message moderation"
@@ -4223,6 +4218,7 @@ msgstr ""
 msgid "Enable message moderation"
 msgstr ""
 
+#: lib/claper_web/live/event_live/manage_audience_responses_component.ex
 #: lib/claper_web/live/event_live/manageable_post_component.ex
 #: lib/claper_web/live/event_live/post_component.ex
 #, elixir-autogen, elixir-format
@@ -4232,4 +4228,9 @@ msgstr ""
 #: lib/claper_web/live/event_live/manageable_post_component.ex
 #, elixir-autogen, elixir-format
 msgid "Reject"
+msgstr ""
+
+#: lib/claper_web/live/event_live/manage_audience_responses_component.ex
+#, elixir-autogen, elixir-format
+msgid "Messages awaiting review will appear here."
 msgstr ""

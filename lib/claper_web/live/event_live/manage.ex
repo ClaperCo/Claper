@@ -1258,6 +1258,11 @@ defmodule ClaperWeb.EventLive.Manage do
            |> stream(:posts, list_all_posts(socket, socket.assigns.event.uuid), reset: true)
            |> assign_pending_posts(list_pending_posts(socket, socket.assigns.event.uuid))}
 
+        "pending_posts" ->
+          {:pending_posts,
+           socket
+           |> assign_pending_posts(list_pending_posts(socket, socket.assigns.event.uuid))}
+
         "questions" ->
           {:questions,
            stream(socket, :questions, list_all_questions(socket, socket.assigns.event.uuid),
@@ -1644,10 +1649,22 @@ defmodule ClaperWeb.EventLive.Manage do
       |> stream_delete(:pending_posts, post)
       |> assign(:pending_post_ids, pending_post_ids)
       |> assign(:pending_post_count, MapSet.size(pending_post_ids))
+      |> maybe_leave_pending_tab()
     else
       socket
     end
   end
+
+  # The "Under review" tab only exists while messages are pending
+  defp maybe_leave_pending_tab(
+         %{assigns: %{list_tab: :pending_posts, pending_post_count: 0}} = socket
+       ) do
+    socket
+    |> stream(:posts, list_all_posts(socket, socket.assigns.event.uuid), reset: true)
+    |> assign(:list_tab, :posts)
+  end
+
+  defp maybe_leave_pending_tab(socket), do: socket
 
   defp list_all_questions(_socket, event_id, sort \\ "date") do
     sort_atom =
