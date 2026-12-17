@@ -13,6 +13,8 @@ defmodule Claper.Posts.Post do
           attendee_identifier: String.t() | nil,
           position: integer() | nil,
           pinned: boolean() | nil,
+          approved: boolean(),
+          deleted_at: NaiveDateTime.t() | nil,
           event_id: integer() | nil,
           user_id: integer() | nil,
           reactions: [Claper.Posts.Reaction.t()] | nil,
@@ -31,6 +33,8 @@ defmodule Claper.Posts.Post do
     field :attendee_identifier, :string
     field :position, :integer, default: 0
     field :pinned, :boolean, default: false
+    field :approved, :boolean, default: true
+    field :deleted_at, :naive_datetime
 
     belongs_to :event, Claper.Events.Event
     belongs_to :user, Claper.Accounts.User
@@ -62,6 +66,32 @@ defmodule Claper.Posts.Post do
     post
     |> cast(attrs, [:body])
     |> validate_content()
+  end
+
+  @doc """
+  A changeset for the moderation decision. Only `:approved` is cast, so it is
+  never reachable from `changeset/2` or `attendee_changeset/2`.
+  """
+  def approval_changeset(post, attrs) do
+    changeset =
+      post
+      |> cast(attrs, [:approved])
+      |> validate_required([:approved])
+
+    if is_nil(post.deleted_at),
+      do: changeset,
+      else: add_error(changeset, :deleted_at, "post has been deleted")
+  end
+
+  @doc """
+  A changeset for marking a post as deleted (moderator reject or delete).
+  """
+  def reject_changeset(post, attrs \\ %{}) do
+    now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+
+    post
+    |> change(deleted_at: now)
+    |> cast(attrs, [:deleted_at])
   end
 
   defp validate_content(changeset) do

@@ -12,6 +12,37 @@ defmodule ClaperWeb.EventLiveTest do
     params |> Map.put(:presentation_file, presentation_file)
   end
 
+  defp moderation_state(presentation_file) do
+    Claper.Repo.get_by!(Claper.Presentations.PresentationState,
+      presentation_file_id: presentation_file.id
+    )
+  end
+
+  defp match_at(html, needle) do
+    {index, _length} = :binary.match(html, needle)
+    index
+  end
+
+  defp data_tip_labels(html) do
+    html
+    |> Floki.parse_fragment!()
+    |> Floki.find("[data-tip]")
+    |> Floki.attribute("data-tip")
+  end
+
+  defp list_tab_text(manage_live, tab) do
+    manage_live
+    |> element(~s(button[phx-value-tab="#{tab}"]))
+    |> render()
+    |> Floki.parse_fragment!()
+    |> Floki.text()
+    |> String.trim()
+  end
+
+  defp list_tab_active?(manage_live, tab) do
+    has_element?(manage_live, ~s(button[phx-value-tab="#{tab}"].bg-secondary-500))
+  end
+
   defp add_facilitator(index_live) do
     index_live
     |> element(~s(button[phx-click="add-leader"]))
@@ -558,12 +589,318 @@ defmodule ClaperWeb.EventLiveTest do
       assert has_element?(manage_live, "#reply-#{first_reply.uuid}", "Thanks for the question!")
       assert has_element?(manage_live, "#reply-#{second_reply.uuid}", "Here is one more detail")
 
+      assert has_element?(
+               manage_live,
+               ~s(#reply-#{first_reply.uuid}[tabindex="0"].outline-none)
+             )
+
+      assert has_element?(
+               manage_live,
+               ~s(#reply-#{first_reply.uuid} button[phx-click="delete-reply"][class*="group-focus-within/reply:opacity-100"])
+             )
+
       manage_live
       |> element(~s(#reply-#{first_reply.uuid} button[phx-click="delete-reply"]))
       |> render_click()
 
       assert Enum.map(Claper.Posts.get_post!(post.uuid).replies, & &1.uuid) == [second_reply.uuid]
       refute has_element?(manage_live, "#reply-#{first_reply.uuid}")
+    end
+
+    test "lists pending messages separately and approves them live", %{
+      conn: conn,
+      presentation_file: presentation_file
+    } do
+      event = presentation_file.event
+
+      {:ok, manage_live, _html} = live(conn, ~p"/e/#{event.code}/manage")
+
+      assert has_element?(manage_live, ~s(button[phx-value-key="moderation_enabled"]))
+      render_click(manage_live, "checked", %{"key" => "moderation_enabled", "value" => true})
+
+      assert moderation_state(presentation_file).moderation_enabled
+
+      {:ok, post} =
+        Claper.Posts.create_attendee_post(event, {:attendee, "attendee-1", nil}, %{
+          "body" => "Please moderate me"
+        })
+
+      refute has_element?(manage_live, "#pending-post-count")
+      assert list_tab_text(manage_live, "pending_posts") == "Under review (1)"
+      refute list_tab_active?(manage_live, "pending_posts")
+      refute has_element?(manage_live, "#pending-post-list")
+      refute has_element?(manage_live, "#post-list", "Please moderate me")
+      assert render(manage_live) =~ "Messages (0)"
+
+      manage_live
+      |> element(~s(button[phx-value-tab="pending_posts"]))
+      |> render_click()
+
+      assert has_element?(manage_live, "#pending-post-list", "Please moderate me")
+      assert list_tab_active?(manage_live, "pending_posts")
+      refute list_tab_active?(manage_live, "posts")
+
+      assert has_element?(
+               manage_live,
+               ~s(#pending-post-list button[phx-click="approve"][phx-value-id="#{post.uuid}"])
+             )
+
+      assert has_element?(
+               manage_live,
+               ~s(#pending-post-list div.group[tabindex="0"].rounded-lg.outline-none)
+             )
+
+      assert has_element?(
+               manage_live,
+               ~s(#pending-post-list div.group[tabindex="0"] div[class*="group-focus-within:opacity-100"])
+             )
+
+      manage_live
+      |> element(~s(#pending-post-list button[phx-click="approve"][phx-value-id="#{post.uuid}"]))
+      |> render_click()
+
+      assert Claper.Posts.get_post!(post.uuid).approved
+      refute has_element?(manage_live, "#pending-post-count")
+      refute has_element?(manage_live, ~s(button[phx-value-tab="pending_posts"]))
+      refute has_element?(manage_live, "#pending-post-list")
+      assert list_tab_active?(manage_live, "posts")
+      assert has_element?(manage_live, "#post-list", "Please moderate me")
+      assert render(manage_live) =~ "Messages (1)"
+    end
+
+    test "rejecting a pending message keeps the row and clears the indicator", %{
+      conn: conn,
+      presentation_file: presentation_file
+    } do
+      event = presentation_file.event
+      state = moderation_state(presentation_file)
+
+      {:ok, _} =
+        Claper.Presentations.update_presentation_state(state, %{moderation_enabled: true})
+
+      {:ok, post} =
+        Claper.Posts.create_attendee_post(event, {:attendee, "attendee-1", nil}, %{
+          "body" => "Reject me"
+        })
+
+      {:ok, manage_live, _html} = live(conn, ~p"/e/#{event.code}/manage")
+
+      refute has_element?(manage_live, "#pending-post-count")
+      assert list_tab_text(manage_live, "pending_posts") == "Under review (1)"
+      refute list_tab_active?(manage_live, "pending_posts")
+
+      manage_live
+      |> element(~s(button[phx-value-tab="pending_posts"]))
+      |> render_click()
+
+      manage_live
+      |> element(~s(#pending-post-list button[phx-click="delete"][phx-value-id="#{post.uuid}"]))
+      |> render_click()
+
+      assert Claper.Posts.get_post!(post.uuid).deleted_at
+      refute has_element?(manage_live, "#pending-post-count")
+      refute has_element?(manage_live, ~s(button[phx-value-tab="pending_posts"]))
+      refute has_element?(manage_live, "#pending-post-list")
+      assert list_tab_active?(manage_live, "posts")
+      assert render(manage_live) =~ "Messages (0)"
+      assert render(manage_live) =~ "Messages from attendees will appear here."
+    end
+
+    test "a message under review shows the Reject action between Approve and Ban", %{
+      conn: conn,
+      presentation_file: presentation_file
+    } do
+      event = presentation_file.event
+      state = moderation_state(presentation_file)
+
+      {:ok, _} =
+        Claper.Presentations.update_presentation_state(state, %{moderation_enabled: true})
+
+      {:ok, post} =
+        Claper.Posts.create_attendee_post(event, {:attendee, "attendee-1", nil}, %{
+          "body" => "Review my actions?"
+        })
+
+      {:ok, manage_live, _html} = live(conn, ~p"/e/#{event.code}/manage")
+
+      manage_live
+      |> element(~s(button[phx-value-tab="pending_posts"]))
+      |> render_click()
+
+      html = manage_live |> element("#pending-post-list") |> render()
+
+      approve_at = match_at(html, ~s(phx-click="approve"))
+      reject_at = match_at(html, ~s(data-tip="Reject"))
+      ban_at = match_at(html, ~s(phx-click="ban"))
+
+      assert approve_at < reject_at
+      assert reject_at < ban_at
+
+      # Reject is the existing soft delete, with its own accessible name
+      assert html =~ ~s(phx-click="delete")
+      assert html =~ ~s(aria-label="Reject")
+
+      # a message under review is a plain white bubble, even when it is a question
+      fragment = Floki.parse_fragment!(html)
+
+      refute html =~ "rgba(100,116,139,0.32)"
+      refute html =~ "rgba(134,17,237"
+
+      bubbles = Floki.find(fragment, "div.rounded-tl-2xl")
+      assert length(bubbles) == 1, "expected exactly one message bubble in #pending-post-list"
+      assert Floki.attribute(bubbles, "style") == ["background: #fff"]
+
+      # no watermark and no badge: the tab already says the message is under review
+      assert Floki.find(fragment, "svg.h-5.w-5.text-white") == []
+      assert Floki.find(fragment, "span.text-2xl.text-white") == []
+      refute html =~ "Under review"
+
+      # the whole review action bar, in order: Approve, Reject, Ban
+      assert data_tip_labels(html) == ["Approve", "Reject", "Ban"]
+
+      assert has_element?(
+               manage_live,
+               ~s(#pending-post-list button[phx-click="ban"][data-confirm])
+             )
+
+      manage_live
+      |> element(~s(#pending-post-list button[phx-click="approve"][phx-value-id="#{post.uuid}"]))
+      |> render_click()
+
+      published_html = manage_live |> element("#post-list") |> render()
+
+      # a published message keeps the full published action bar, in order
+      refute published_html =~ "rgba(100,116,139,0.32)"
+      assert data_tip_labels(published_html) == ["Reply", "Pin", "Ban", "Delete"]
+      refute published_html =~ ~s(data-tip="Reject")
+      assert has_element?(manage_live, ~s(#post-list button[phx-click="ban"][data-confirm]))
+
+      # once published, the same message gets its question decoration back
+      published_fragment = Floki.parse_fragment!(published_html)
+
+      assert published_html =~ "rgba(134,17,237"
+      assert Floki.find(published_fragment, "span.text-2xl.text-white") != []
+    end
+
+    test "a published pinned question keeps its pin and question decorations", %{
+      conn: conn,
+      presentation_file: presentation_file
+    } do
+      event = presentation_file.event
+
+      Claper.PostsFixtures.post_fixture(%{event: event, body: "Pinned question?", pinned: true})
+
+      {:ok, manage_live, _html} = live(conn, ~p"/e/#{event.code}/manage")
+
+      html = manage_live |> element("#post-list") |> render()
+      fragment = Floki.parse_fragment!(html)
+
+      assert html =~ "rgba(251,191,36,0.38)"
+      assert html =~ "rgba(134,17,237,0.38)"
+      refute html =~ "rgba(100,116,139"
+
+      # the pin and the "?" watermarks, and no clock
+      assert Floki.find(fragment, ~s(svg[width="20"][height="20"])) != []
+      assert Floki.find(fragment, "span.text-2xl.text-white") != []
+      assert Floki.find(fragment, "svg.h-5.w-5.text-white") == []
+      refute html =~ "Under review"
+    end
+
+    test "a second delete of the same message does not decrement the count twice", %{
+      conn: conn,
+      presentation_file: presentation_file
+    } do
+      event = presentation_file.event
+      state = moderation_state(presentation_file)
+
+      {:ok, _} =
+        Claper.Presentations.update_presentation_state(state, %{moderation_enabled: true})
+
+      {:ok, post} =
+        Claper.Posts.create_attendee_post(event, {:attendee, "attendee-1", nil}, %{
+          "body" => "Delete me twice"
+        })
+
+      {:ok, manage_live, _html} = live(conn, ~p"/e/#{event.code}/manage")
+
+      manage_live
+      |> element(~s(button[phx-value-tab="pending_posts"]))
+      |> render_click()
+
+      manage_live
+      |> element(~s(#pending-post-list button[phx-click="approve"][phx-value-id="#{post.uuid}"]))
+      |> render_click()
+
+      assert render(manage_live) =~ "Messages (1)"
+
+      render_click(manage_live, "delete", %{"id" => post.uuid})
+      assert render(manage_live) =~ "Messages (0)"
+
+      render_click(manage_live, "delete", %{"id" => post.uuid})
+      assert render(manage_live) =~ "Messages (0)"
+      refute render(manage_live) =~ "Messages (-1)"
+    end
+
+    test "shows no Under review tab when nothing awaits review", %{
+      conn: conn,
+      presentation_file: presentation_file
+    } do
+      event = presentation_file.event
+      state = moderation_state(presentation_file)
+
+      {:ok, _} =
+        Claper.Presentations.update_presentation_state(state, %{moderation_enabled: true})
+
+      {:ok, manage_live, _html} = live(conn, ~p"/e/#{event.code}/manage")
+
+      refute has_element?(manage_live, ~s(button[phx-value-tab="pending_posts"]))
+      assert has_element?(manage_live, ~s(button[phx-value-tab="posts"]))
+    end
+
+    test "banning the last pending message returns to Messages", %{
+      conn: conn,
+      presentation_file: presentation_file
+    } do
+      event = presentation_file.event
+      state = moderation_state(presentation_file)
+
+      {:ok, _} =
+        Claper.Presentations.update_presentation_state(state, %{moderation_enabled: true})
+
+      {:ok, _} =
+        Claper.Posts.create_attendee_post(event, {:attendee, "attendee-1", nil}, %{
+          "body" => "Ban me first"
+        })
+
+      {:ok, _} =
+        Claper.Posts.create_attendee_post(event, {:attendee, "attendee-2", nil}, %{
+          "body" => "Ban me last"
+        })
+
+      {:ok, manage_live, _html} = live(conn, ~p"/e/#{event.code}/manage")
+
+      manage_live
+      |> element(~s(button[phx-value-tab="pending_posts"]))
+      |> render_click()
+
+      assert list_tab_text(manage_live, "pending_posts") == "Under review (2)"
+      assert has_element?(manage_live, "#pending-post-list", "Ban me first")
+      assert has_element?(manage_live, "#pending-post-list", "Ban me last")
+
+      render_click(manage_live, "ban", %{"attendee_identifier" => "attendee-1"})
+
+      assert list_tab_text(manage_live, "pending_posts") == "Under review (1)"
+      assert list_tab_active?(manage_live, "pending_posts")
+      refute has_element?(manage_live, "#pending-post-list", "Ban me first")
+      assert has_element?(manage_live, "#pending-post-list", "Ban me last")
+
+      render_click(manage_live, "ban", %{"attendee_identifier" => "attendee-2"})
+
+      refute has_element?(manage_live, ~s(button[phx-value-tab="pending_posts"]))
+      refute has_element?(manage_live, "#pending-post-list")
+      assert list_tab_active?(manage_live, "posts")
+      assert render(manage_live) =~ "Messages (0)"
+      assert render(manage_live) =~ "Messages from attendees will appear here."
     end
 
     test "flashes an error instead of silently dropping a blank reply", %{

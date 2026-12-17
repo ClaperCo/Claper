@@ -412,6 +412,74 @@ defmodule ClaperWeb.EventLive.ShowTest do
     end
   end
 
+  describe "message moderation" do
+    setup %{user: user} do
+      presentation_file = presentation_file_fixture(%{user: user}, [:event])
+
+      state =
+        presentation_state_fixture(%{
+          presentation_file: presentation_file,
+          chat_enabled: true,
+          anonymous_chat_enabled: true,
+          moderation_enabled: true
+        })
+
+      %{event: presentation_file.event, state: state}
+    end
+
+    test "only the sender sees a pending message until it is approved", %{event: event} do
+      sender_conn = build_conn() |> init_test_session(%{attendee_identifier: "sender"})
+      viewer_conn = build_conn() |> init_test_session(%{attendee_identifier: "viewer"})
+      {:ok, sender, _html} = live(sender_conn, ~p"/e/#{event.code}")
+      {:ok, viewer, _html} = live(viewer_conn, ~p"/e/#{event.code}")
+
+      render_submit(sender, "save", %{"post" => %{"body" => "Waiting for review"}})
+
+      assert [post] = Claper.Posts.list_pending_posts(event.uuid)
+      refute post.approved
+
+      sender_html = render(sender)
+      assert sender_html =~ "Waiting for review"
+      assert has_element?(sender, "#posts-#{post.id} [data-pending-badge]", "Under review")
+      refute has_element?(sender, "#posts-#{post.id} [data-reply-trigger]")
+      refute has_element?(sender, "#posts-#{post.id} [data-message-reaction-trigger]")
+      refute render(viewer) =~ "Waiting for review"
+
+      {:ok, late_viewer, html} = live(build_conn(), ~p"/e/#{event.code}")
+      refute html =~ "Waiting for review"
+
+      assert {:ok, _} = Claper.Posts.approve_post(post)
+
+      assert render(viewer) =~ "Waiting for review"
+      assert render(late_viewer) =~ "Waiting for review"
+      assert render(sender) =~ "Waiting for review"
+      refute has_element?(sender, "[data-pending-badge]")
+    end
+
+    test "a crafted save cannot approve its own message", %{event: event} do
+      conn = build_conn() |> init_test_session(%{attendee_identifier: "crafty"})
+      {:ok, view, _html} = live(conn, ~p"/e/#{event.code}")
+
+      for _attempt <- 1..3 do
+        render_submit(view, "save", %{
+          "post" => %{"body" => "Let me through", "approved" => "true", "deleted_at" => nil}
+        })
+      end
+
+      stored =
+        Claper.Posts.Post
+        |> Claper.Repo.all()
+        |> Enum.filter(&(&1.event_id == event.id))
+
+      assert length(stored) == 3
+      assert Enum.all?(stored, &(&1.approved == false and is_nil(&1.deleted_at)))
+
+      assert Claper.Posts.list_posts(event.uuid) == []
+      assert [audit] = submission_audits_for_event("message", event.id)
+      assert audit.metadata["reason"] == "forged_fields"
+    end
+  end
+
   describe "word cloud" do
     setup %{user: user} do
       presentation_file = presentation_file_fixture(%{user: user}, [:event])

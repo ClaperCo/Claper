@@ -8,13 +8,15 @@ defmodule ClaperWeb.EventLive.PostComponent do
         (not is_nil(assigns.current_user) && assigns.post.user_id == assigns.current_user.id)
 
     host_message = leader?(assigns.post, assigns.event, assigns.leaders)
+    pending = assigns.post.approved == false
 
     assigns =
       assigns
       |> assign(:own_message, own_message)
       |> assign(:host_message, host_message)
+      |> assign(:pending, pending)
       |> assign(:show_actions, own_message || assigns.is_leader)
-      |> assign(:can_react, assigns.reaction_enabled && !own_message)
+      |> assign(:can_react, assigns.reaction_enabled && !own_message && !pending)
       |> assign(:author_name, author_name(assigns.post))
 
     ~H"""
@@ -63,6 +65,13 @@ defmodule ClaperWeb.EventLive.PostComponent do
             <path d="M16 3a1 1 0 0 1 .117 1.993l-.117 .007v4.764l1.894 3.789a1 1 0 0 1 .1 .331l.006 .116v2a1 1 0 0 1 -.883 .993l-.117 .007h-4v4a1 1 0 0 1 -1.993 .117l-.007 -.117v-4h-4a1 1 0 0 1 -.993 -.883l-.007 -.117v-2a1 1 0 0 1 .06 -.34l.046 -.107l1.894 -3.791v-4.762a1 1 0 0 1 -.117 -1.993l.117 -.007h8z" />
           </svg>
           {gettext("Pinned")}
+        </span>
+        <span
+          :if={@pending}
+          data-pending-badge
+          class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-2 py-1 text-[10px] font-bold uppercase text-gray-800"
+        >
+          <ClaperWeb.Icons.clock /> {gettext("Under review")}
         </span>
       </header>
 
@@ -174,6 +183,7 @@ defmodule ClaperWeb.EventLive.PostComponent do
         class="absolute right-3 top-12 z-20 hidden space-y-2 rounded-xl bg-gray-950 px-4 py-3 text-sm shadow-2xl animate__faster"
       >
         <button
+          :if={!@pending}
           type="button"
           class="block font-semibold text-white"
           data-reply-trigger
@@ -256,7 +266,7 @@ defmodule ClaperWeb.EventLive.PostComponent do
       </div>
 
       <form
-        :if={@show_actions}
+        :if={@show_actions && !@pending}
         id={"reply-form-#{@post.uuid}"}
         phx-submit={JS.push("reply") |> JS.hide(to: "#reply-form-#{@post.uuid}")}
         phx-value-id={@post.uuid}
