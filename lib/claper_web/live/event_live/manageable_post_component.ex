@@ -35,12 +35,6 @@ defmodule ClaperWeb.EventLive.ManageablePostComponent do
           <p :if={@post.name} class="font-bold text-xs text-gray-700 truncate">
             {@post.name}
           </p>
-          <span
-            :if={@pending}
-            class="inline-flex items-center gap-1 rounded-full bg-supporting-yellow-200 px-2 py-0.5 text-[10px] font-bold uppercase text-supporting-yellow-900"
-          >
-            <ClaperWeb.Icons.clock /> {gettext("Under review")}
-          </span>
           
     <!-- Actions (visible on hover) -->
           <div
@@ -257,7 +251,7 @@ defmodule ClaperWeb.EventLive.ManageablePostComponent do
         <% bubble_bg =
           cond do
             @pending ->
-              "background: linear-gradient(92deg, rgba(0,0,0,0) 0%, rgba(100,116,139,0.32) 98%), #fff"
+              "background: #fff"
 
             @post.pinned && is_question ->
               "background: linear-gradient(92deg, rgba(0,0,0,0) 0%, rgba(251,191,36,0.38) 50%, rgba(134,17,237,0.38) 98%), #fff"
@@ -288,7 +282,7 @@ defmodule ClaperWeb.EventLive.ManageablePostComponent do
           >
             <!-- Watermark icons -->
             <div
-              :if={@pending || is_question || @post.pinned}
+              :if={!@pending && (is_question || @post.pinned)}
               class="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-3 opacity-100 pointer-events-none select-none"
             >
               <svg
@@ -310,7 +304,6 @@ defmodule ClaperWeb.EventLive.ManageablePostComponent do
               <span :if={is_question && !@pending} class="text-2xl text-white leading-none">
                 ?
               </span>
-              <ClaperWeb.Icons.clock :if={@pending} class="h-5 w-5 text-white" />
             </div>
             <p class="text-sm text-gray-700 break-words relative">
               {ClaperWeb.Helpers.format_body(@post.body)}

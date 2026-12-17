@@ -720,13 +720,20 @@ defmodule ClaperWeb.EventLiveTest do
       assert html =~ ~s(phx-click="delete")
       assert html =~ ~s(aria-label="Reject")
 
-      # the under-review gradient is on the bubble of the message under review
-      assert html =~ "rgba(100,116,139,0.32)"
+      # a message under review is a plain white bubble, even when it is a question
+      fragment = Floki.parse_fragment!(html)
 
-      # the under-review rendering wins over the question rendering
+      refute html =~ "rgba(100,116,139,0.32)"
       refute html =~ "rgba(134,17,237"
-      assert html |> Floki.parse_fragment!() |> Floki.find("svg.h-5.w-5.text-white") != []
-      assert html |> Floki.parse_fragment!() |> Floki.find("span.text-2xl.text-white") == []
+
+      bubbles = Floki.find(fragment, "div.rounded-tl-2xl")
+      assert length(bubbles) == 1, "expected exactly one message bubble in #pending-post-list"
+      assert Floki.attribute(bubbles, "style") == ["background: #fff"]
+
+      # no watermark and no badge: the tab already says the message is under review
+      assert Floki.find(fragment, "svg.h-5.w-5.text-white") == []
+      assert Floki.find(fragment, "span.text-2xl.text-white") == []
+      refute html =~ "Under review"
 
       # the whole review action bar, in order: Approve, Reject, Ban
       assert data_tip_labels(html) == ["Approve", "Reject", "Ban"]
@@ -747,6 +754,36 @@ defmodule ClaperWeb.EventLiveTest do
       assert data_tip_labels(published_html) == ["Reply", "Pin", "Ban", "Delete"]
       refute published_html =~ ~s(data-tip="Reject")
       assert has_element?(manage_live, ~s(#post-list button[phx-click="ban"][data-confirm]))
+
+      # once published, the same message gets its question decoration back
+      published_fragment = Floki.parse_fragment!(published_html)
+
+      assert published_html =~ "rgba(134,17,237"
+      assert Floki.find(published_fragment, "span.text-2xl.text-white") != []
+    end
+
+    test "a published pinned question keeps its pin and question decorations", %{
+      conn: conn,
+      presentation_file: presentation_file
+    } do
+      event = presentation_file.event
+
+      Claper.PostsFixtures.post_fixture(%{event: event, body: "Pinned question?", pinned: true})
+
+      {:ok, manage_live, _html} = live(conn, ~p"/e/#{event.code}/manage")
+
+      html = manage_live |> element("#post-list") |> render()
+      fragment = Floki.parse_fragment!(html)
+
+      assert html =~ "rgba(251,191,36,0.38)"
+      assert html =~ "rgba(134,17,237,0.38)"
+      refute html =~ "rgba(100,116,139"
+
+      # the pin and the "?" watermarks, and no clock
+      assert Floki.find(fragment, ~s(svg[width="20"][height="20"])) != []
+      assert Floki.find(fragment, "span.text-2xl.text-white") != []
+      assert Floki.find(fragment, "svg.h-5.w-5.text-white") == []
+      refute html =~ "Under review"
     end
 
     test "a second delete of the same message does not decrement the count twice", %{
