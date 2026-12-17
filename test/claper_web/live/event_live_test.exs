@@ -23,6 +23,13 @@ defmodule ClaperWeb.EventLiveTest do
     index
   end
 
+  defp data_tip_labels(html) do
+    html
+    |> Floki.parse_fragment!()
+    |> Floki.find("[data-tip]")
+    |> Floki.attribute("data-tip")
+  end
+
   defp add_facilitator(index_live) do
     index_live
     |> element(~s(button[phx-click="add-leader"]))
@@ -595,8 +602,17 @@ defmodule ClaperWeb.EventLiveTest do
           "body" => "Please moderate me"
         })
 
-      assert has_element?(manage_live, "#pending-post-count", "1")
+      badge_text =
+        manage_live
+        |> element("#pending-post-count")
+        |> render()
+        |> Floki.parse_fragment!()
+        |> Floki.text()
+        |> String.trim()
+
+      assert badge_text == "1"
       assert has_element?(manage_live, ~s(#pending-post-count[title="1 under review"]))
+      assert has_element?(manage_live, ~s(#pending-post-count[aria-label="1 under review"]))
       assert has_element?(manage_live, "#pending-post-list", "Please moderate me")
       refute has_element?(manage_live, "#post-list", "Please moderate me")
       assert render(manage_live) =~ "Messages (0)"
@@ -628,8 +644,18 @@ defmodule ClaperWeb.EventLiveTest do
         })
 
       {:ok, manage_live, _html} = live(conn, ~p"/e/#{event.code}/manage")
-      assert has_element?(manage_live, "#pending-post-count", "1")
+
+      badge_text =
+        manage_live
+        |> element("#pending-post-count")
+        |> render()
+        |> Floki.parse_fragment!()
+        |> Floki.text()
+        |> String.trim()
+
+      assert badge_text == "1"
       assert has_element?(manage_live, ~s(#pending-post-count[title="1 under review"]))
+      assert has_element?(manage_live, ~s(#pending-post-count[aria-label="1 under review"]))
 
       manage_live
       |> element(~s(#pending-post-list button[phx-click="delete"][phx-value-id="#{post.uuid}"]))
@@ -652,7 +678,7 @@ defmodule ClaperWeb.EventLiveTest do
 
       {:ok, post} =
         Claper.Posts.create_attendee_post(event, {:attendee, "attendee-1", nil}, %{
-          "body" => "Review my actions"
+          "body" => "Review my actions?"
         })
 
       {:ok, manage_live, _html} = live(conn, ~p"/e/#{event.code}/manage")
@@ -673,16 +699,30 @@ defmodule ClaperWeb.EventLiveTest do
       # the under-review gradient is on the bubble of the message under review
       assert html =~ "rgba(100,116,139,0.32)"
 
+      # the under-review rendering wins over the question rendering
+      refute html =~ "rgba(134,17,237"
+      assert html |> Floki.parse_fragment!() |> Floki.find("svg.h-5.w-5.text-white") != []
+      assert html |> Floki.parse_fragment!() |> Floki.find("span.text-2xl.text-white") == []
+
+      # the whole review action bar, in order: Approve, Reject, Ban
+      assert data_tip_labels(html) == ["Approve", "Reject", "Ban"]
+
+      assert has_element?(
+               manage_live,
+               ~s(#pending-post-list button[phx-click="ban"][data-confirm])
+             )
+
       manage_live
       |> element(~s(#pending-post-list button[phx-click="approve"][phx-value-id="#{post.uuid}"]))
       |> render_click()
 
       published_html = manage_live |> element("#post-list") |> render()
 
-      # a published message keeps the plain bubble and the Delete action
+      # a published message keeps the full published action bar, in order
       refute published_html =~ "rgba(100,116,139,0.32)"
-      assert published_html =~ ~s(data-tip="Delete")
+      assert data_tip_labels(published_html) == ["Reply", "Pin", "Ban", "Delete"]
       refute published_html =~ ~s(data-tip="Reject")
+      assert has_element?(manage_live, ~s(#post-list button[phx-click="ban"][data-confirm]))
     end
 
     test "a second delete of the same message does not decrement the count twice", %{
