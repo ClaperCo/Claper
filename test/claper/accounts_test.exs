@@ -306,19 +306,31 @@ defmodule Claper.AccountsTest do
       refute_received {:oidc_confirmation_token, _}
     end
 
-    test "a legacy binding is verified when the provider asserts the account's email" do
+    test "a bound identity is not verified by a trusted email_verified claim" do
       user = user_fixture()
-      attrs = oidc_user_attrs(%{email: user.email})
-      assert {:ok, _legacy} = Accounts.create_oidc_user(Map.put(attrs, :user_id, user.id))
+      attrs = oidc_user_attrs(%{email: user.email, email_verified: true})
+      assert {:ok, legacy} = Accounts.create_oidc_user(Map.put(attrs, :user_id, user.id))
+
+      assert {:confirmation_sent, _secret} = authenticate(attrs)
+      assert_received {:oidc_confirmation_token, _token}
+      assert is_nil(Repo.reload!(legacy).verified_at)
+    end
+
+    test "a new identity is linked by an explicitly trusted email_verified claim" do
+      attrs = oidc_user_attrs(%{email_verified: true})
 
       assert {:ok, identity} = authenticate(attrs)
-      assert identity.user.id == user.id
       assert identity.verified_at
+      refute_received {:oidc_confirmation_token, _token}
+
+      stored = Accounts.get_oidc_user_by_issuer_and_sub(attrs.issuer, attrs.sub)
+      assert stored.id == identity.id
+      assert stored.verified_at
     end
 
     test "verified bindings sign in without verification or email claims" do
       attrs = oidc_user_attrs()
-      assert {:ok, original} = authenticate(attrs)
+      assert {:ok, original} = authenticate_and_confirm(attrs)
 
       for claims <- [%{attrs | email_verified: false}, Map.drop(attrs, [:email, :email_verified])] do
         assert {:ok, returning} = authenticate(claims)
@@ -331,7 +343,7 @@ defmodule Claper.AccountsTest do
 
     test "disabled accounts cannot sign in through their binding" do
       attrs = oidc_user_attrs()
-      assert {:ok, identity} = authenticate(attrs)
+      assert {:ok, identity} = authenticate_and_confirm(attrs)
       assert {:ok, _} = Accounts.delete_user(identity.user)
 
       assert {:error, :invalid_user} = authenticate(attrs)
@@ -339,7 +351,7 @@ defmodule Claper.AccountsTest do
 
     test "the same subject at different issuers cannot redirect an account binding" do
       first_attrs = oidc_user_attrs()
-      assert {:ok, first} = authenticate(first_attrs)
+      assert {:ok, first} = authenticate_and_confirm(first_attrs)
 
       second_attrs = %{
         first_attrs
@@ -347,7 +359,7 @@ defmodule Claper.AccountsTest do
           email: unique_user_email()
       }
 
-      assert {:ok, second} = authenticate(second_attrs)
+      assert {:ok, second} = authenticate_and_confirm(second_attrs)
       refute second.id == first.id
       refute second.user.id == first.user.id
       assert second.issuer == second_attrs.issuer
@@ -360,7 +372,7 @@ defmodule Claper.AccountsTest do
 
     test "a returning identity keeps its local account when its verified email changes" do
       attrs = oidc_user_attrs()
-      assert {:ok, original} = authenticate(attrs)
+      assert {:ok, original} = authenticate_and_confirm(attrs)
       other_user = user_fixture()
 
       assert {:ok, returning} = authenticate(%{attrs | email: other_user.email})
@@ -373,7 +385,7 @@ defmodule Claper.AccountsTest do
 
     test "one issuer and subject cannot be linked to two local accounts" do
       attrs = oidc_user_attrs()
-      assert {:ok, original} = authenticate(attrs)
+      assert {:ok, original} = authenticate_and_confirm(attrs)
       other_user = user_fixture()
 
       assert {:error, %Ecto.Changeset{}} =
@@ -402,14 +414,14 @@ defmodule Claper.AccountsTest do
     test "populates names from standard claims" do
       attrs = oidc_user_attrs()
 
-      assert {:ok, oidc_user} = authenticate(attrs)
+      assert {:ok, oidc_user} = authenticate_and_confirm(attrs)
       assert oidc_user.user.first_name == "OIDC"
       assert oidc_user.user.last_name == "User"
     end
 
     test "fills missing names on a later login" do
       attrs = oidc_user_attrs(%{first_name: nil, last_name: nil})
-      assert {:ok, oidc_user} = authenticate(attrs)
+      assert {:ok, oidc_user} = authenticate_and_confirm(attrs)
       assert is_nil(oidc_user.user.first_name)
 
       assert {:ok, oidc_user} = authenticate(%{attrs | first_name: "Later", last_name: "Claim"})
@@ -422,7 +434,7 @@ defmodule Claper.AccountsTest do
       user = user_fixture(first_name: "Local", last_name: "Name")
       attrs = oidc_user_attrs(%{email: user.email})
 
-      assert {:ok, oidc_user} = authenticate(attrs)
+      assert {:ok, oidc_user} = authenticate_and_confirm(attrs)
       assert oidc_user.user.id == user.id
       assert oidc_user.user.first_name == "Local"
       assert oidc_user.user.last_name == "Name"
@@ -432,7 +444,8 @@ defmodule Claper.AccountsTest do
       deleted_user = user_fixture()
       assert {:ok, deleted_user} = Accounts.delete_user(deleted_user)
 
-      assert {:ok, oidc_user} = authenticate(oidc_user_attrs(%{email: deleted_user.email}))
+      assert {:ok, oidc_user} =
+               authenticate_and_confirm(oidc_user_attrs(%{email: deleted_user.email}))
 
       refute oidc_user.user.id == deleted_user.id
       refute Accounts.deleted?(oidc_user.user)
@@ -535,7 +548,7 @@ defmodule Claper.AccountsTest do
         first_name: "OIDC",
         last_name: "User",
         email: unique_user_email(),
-        email_verified: true,
+        email_verified: false,
         provider: "Test Provider",
         expires_at: NaiveDateTime.utc_now(),
         id_token: "id-token",
@@ -553,8 +566,14 @@ defmodule Claper.AccountsTest do
   defp authenticate(attrs) do
     Accounts.authenticate_oidc_identity(attrs, fn token ->
       send(self(), {:oidc_confirmation_token, token})
-      "https://claper.test/users/oidc/confirm/#{token}"
+      "https://claper.test/users/auth/confirm/#{token}"
     end)
+  end
+
+  defp authenticate_and_confirm(attrs) do
+    assert {:confirmation_sent, secret} = authenticate(attrs)
+    assert_received {:oidc_confirmation_token, token}
+    Accounts.confirm_oidc_identity(token, secret)
   end
 
   defp random_token, do: Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)

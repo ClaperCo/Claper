@@ -22,6 +22,8 @@ defmodule Claper.Accounts.Oidc.User do
           updated_at: NaiveDateTime.t()
         }
 
+  @groups_max_length 255
+
   schema "oidc_users" do
     field :sub, :string
     field :name, :string
@@ -63,6 +65,32 @@ defmodule Claper.Accounts.Oidc.User do
       :refresh_token
     ])
     |> validate_required([:sub, :email, :issuer, :provider, :id_token, :user_id])
+    # roles, organization and photo_url are text columns and carry no length limit: a list
+    # claim is comma-joined, so it is arbitrarily long, and refusing the sign-in over it told
+    # the user a false story (an expired link, an account that cannot sign in).
+    # groups keeps its cap: it is a varchar(255)[] column, Postgres applies the limit to every
+    # element and would raise an uncaught error (22001). On a list, validate_length/3 counts
+    # the elements rather than their characters, so each one is checked here, in codepoints.
+    |> validate_groups_element_length()
     |> unique_constraint([:issuer, :sub])
   end
+
+  defp validate_groups_element_length(changeset) do
+    groups = get_field(changeset, :groups)
+
+    if is_list(groups) && is_nil(changeset.errors[:groups]) &&
+         Enum.any?(groups, &group_too_long?/1) do
+      add_error(changeset, :groups, "should be at most %{count} character(s)",
+        count: @groups_max_length,
+        validation: :length,
+        kind: :max,
+        type: :string
+      )
+    else
+      changeset
+    end
+  end
+
+  defp group_too_long?(group),
+    do: is_binary(group) && length(String.codepoints(group)) > @groups_max_length
 end

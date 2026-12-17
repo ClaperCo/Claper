@@ -140,6 +140,11 @@
                                 {gettext("Inactive")}
                               </span>
                             <% end %>
+                            <%= if provider.auto_redirect_login do %>
+                              <span class="badge badge-info">
+                                {gettext("Auto-redirect login")}
+                              </span>
+                            <% end %>
                           </td>
                           <td>
                             {Calendar.strftime(provider.inserted_at, "%Y-%m-%d %H:%M")}
@@ -270,6 +275,18 @@
                       {gettext("Inactive")}
                     </span>
                   <% end %>
+                </dd>
+              </div>
+              <div class="grid grid-cols-3 gap-4">
+                <dt class="font-medium">{gettext("Trust the email_verified claim")}</dt>
+                <dd class="col-span-2">
+                  {if @provider.trust_email_verified, do: gettext("Yes"), else: gettext("No")}
+                </dd>
+              </div>
+              <div class="grid grid-cols-3 gap-4">
+                <dt class="font-medium">{gettext("Auto-redirect login")}</dt>
+                <dd class="col-span-2">
+                  {if @provider.auto_redirect_login, do: gettext("Yes"), else: gettext("No")}
                 </dd>
               </div>
               <div class="grid grid-cols-3 gap-4">

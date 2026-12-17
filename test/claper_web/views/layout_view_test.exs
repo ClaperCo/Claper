@@ -13,16 +13,6 @@ defmodule ClaperWeb.LayoutViewTest do
       end
   end
 
-  defp register_and_log_in_admin(%{conn: conn}) do
-    role_fixture("user")
-    role_fixture("admin")
-
-    user = confirmed_user_fixture()
-    {:ok, user} = Accounts.assign_role(user, "admin")
-
-    %{conn: log_in_user(conn, user), admin: user}
-  end
-
   # The plug stores the locale in the test process, so each test makes a
   # single request to keep an earlier one from masking the result.
   defp get_with_language(conn, path, accept_language) do
