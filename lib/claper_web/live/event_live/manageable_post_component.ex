@@ -72,6 +72,35 @@ defmodule ClaperWeb.EventLive.ManageablePostComponent do
                 </svg>
               </button>
             </div>
+            <div :if={@pending} class="tooltip tooltip-bottom" data-tip={gettext("Reject")}>
+              <button
+                class="flex items-center justify-center w-8 h-6"
+                aria-label={gettext("Reject")}
+                phx-click="delete"
+                phx-value-id={@post.uuid}
+                phx-value-event_id={@event.uuid}
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="24"
+                  height="24"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="icon icon-tabler icons-tabler-outline icon-tabler-trash size-4 text-error"
+                >
+                  <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+                  <path d="M4 7l16 0" />
+                  <path d="M10 11l0 6" />
+                  <path d="M14 11l0 6" />
+                  <path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12" />
+                  <path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3" />
+                </svg>
+              </button>
+            </div>
             <div :if={!@pending} class="tooltip tooltip-bottom" data-tip={gettext("Reply")}>
               <button
                 type="button"
@@ -192,7 +221,7 @@ defmodule ClaperWeb.EventLive.ManageablePostComponent do
                 </button>
               </div>
             <% end %>
-            <div class="tooltip tooltip-bottom" data-tip={gettext("Delete")}>
+            <div :if={!@pending} class="tooltip tooltip-bottom" data-tip={gettext("Delete")}>
               <button
                 class="flex items-center justify-center w-8 h-6"
                 phx-click="delete"
@@ -227,6 +256,9 @@ defmodule ClaperWeb.EventLive.ManageablePostComponent do
         <% is_question = ClaperWeb.Helpers.body_without_links(@post.body) =~ "?" %>
         <% bubble_bg =
           cond do
+            @pending ->
+              "background: linear-gradient(92deg, rgba(0,0,0,0) 0%, rgba(100,116,139,0.32) 98%), #fff"
+
             @post.pinned && is_question ->
               "background: linear-gradient(92deg, rgba(0,0,0,0) 0%, rgba(251,191,36,0.38) 50%, rgba(134,17,237,0.38) 98%), #fff"
 
@@ -256,11 +288,11 @@ defmodule ClaperWeb.EventLive.ManageablePostComponent do
           >
             <!-- Watermark icons -->
             <div
-              :if={is_question || @post.pinned}
+              :if={@pending || is_question || @post.pinned}
               class="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-3 opacity-100 pointer-events-none select-none"
             >
               <svg
-                :if={@post.pinned}
+                :if={@post.pinned && !@pending}
                 xmlns="http://www.w3.org/2000/svg"
                 width="20"
                 height="20"
@@ -275,7 +307,10 @@ defmodule ClaperWeb.EventLive.ManageablePostComponent do
                   stroke-linejoin="round"
                 />
               </svg>
-              <span :if={is_question} class="text-2xl text-white leading-none">?</span>
+              <span :if={is_question && !@pending} class="text-2xl text-white leading-none">
+                ?
+              </span>
+              <ClaperWeb.Icons.clock :if={@pending} class="h-5 w-5 text-white" />
             </div>
             <p class="text-sm text-gray-700 break-words relative">
               {ClaperWeb.Helpers.format_body(@post.body)}

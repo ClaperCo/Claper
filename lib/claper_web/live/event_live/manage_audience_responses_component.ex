@@ -44,9 +44,12 @@ defmodule ClaperWeb.EventLive.ManageAudienceResponsesComponent do
             <span
               :if={@pending_post_count > 0}
               id="pending-post-count"
-              class="ml-1 inline-flex items-center rounded-full bg-supporting-yellow-200 px-2 text-[10px] font-bold text-supporting-yellow-900"
+              title={gettext("%{count} under review", count: @pending_post_count)}
+              aria-label={gettext("%{count} under review", count: @pending_post_count)}
+              class="ml-1 inline-flex items-center gap-1 rounded-full bg-supporting-yellow-200 px-2 text-[10px] font-bold text-supporting-yellow-900"
             >
-              {gettext("%{count} under review", count: @pending_post_count)}
+              <ClaperWeb.Icons.clock class="h-3 w-3" />
+              {@pending_post_count}
             </span>
           </button>
         </li>

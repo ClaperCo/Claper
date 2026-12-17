@@ -18,6 +18,11 @@ defmodule ClaperWeb.EventLiveTest do
     )
   end
 
+  defp match_at(html, needle) do
+    {index, _length} = :binary.match(html, needle)
+    index
+  end
+
   defp add_facilitator(index_live) do
     index_live
     |> element(~s(button[phx-click="add-leader"]))
@@ -590,7 +595,8 @@ defmodule ClaperWeb.EventLiveTest do
           "body" => "Please moderate me"
         })
 
-      assert has_element?(manage_live, "#pending-post-count", "1 under review")
+      assert has_element?(manage_live, "#pending-post-count", "1")
+      assert has_element?(manage_live, ~s(#pending-post-count[title="1 under review"]))
       assert has_element?(manage_live, "#pending-post-list", "Please moderate me")
       refute has_element?(manage_live, "#post-list", "Please moderate me")
       assert render(manage_live) =~ "Messages (0)"
@@ -622,7 +628,8 @@ defmodule ClaperWeb.EventLiveTest do
         })
 
       {:ok, manage_live, _html} = live(conn, ~p"/e/#{event.code}/manage")
-      assert has_element?(manage_live, "#pending-post-count", "1 under review")
+      assert has_element?(manage_live, "#pending-post-count", "1")
+      assert has_element?(manage_live, ~s(#pending-post-count[title="1 under review"]))
 
       manage_live
       |> element(~s(#pending-post-list button[phx-click="delete"][phx-value-id="#{post.uuid}"]))
@@ -631,6 +638,51 @@ defmodule ClaperWeb.EventLiveTest do
       assert Claper.Posts.get_post!(post.uuid).deleted_at
       refute has_element?(manage_live, "#pending-post-count")
       assert render(manage_live) =~ "Messages (0)"
+    end
+
+    test "a message under review shows the Reject action between Approve and Ban", %{
+      conn: conn,
+      presentation_file: presentation_file
+    } do
+      event = presentation_file.event
+      state = moderation_state(presentation_file)
+
+      {:ok, _} =
+        Claper.Presentations.update_presentation_state(state, %{moderation_enabled: true})
+
+      {:ok, post} =
+        Claper.Posts.create_attendee_post(event, {:attendee, "attendee-1", nil}, %{
+          "body" => "Review my actions"
+        })
+
+      {:ok, manage_live, _html} = live(conn, ~p"/e/#{event.code}/manage")
+
+      html = manage_live |> element("#pending-post-list") |> render()
+
+      approve_at = match_at(html, ~s(phx-click="approve"))
+      reject_at = match_at(html, ~s(data-tip="Reject"))
+      ban_at = match_at(html, ~s(phx-click="ban"))
+
+      assert approve_at < reject_at
+      assert reject_at < ban_at
+
+      # Reject is the existing soft delete, with its own accessible name
+      assert html =~ ~s(phx-click="delete")
+      assert html =~ ~s(aria-label="Reject")
+
+      # the under-review gradient is on the bubble of the message under review
+      assert html =~ "rgba(100,116,139,0.32)"
+
+      manage_live
+      |> element(~s(#pending-post-list button[phx-click="approve"][phx-value-id="#{post.uuid}"]))
+      |> render_click()
+
+      published_html = manage_live |> element("#post-list") |> render()
+
+      # a published message keeps the plain bubble and the Delete action
+      refute published_html =~ "rgba(100,116,139,0.32)"
+      assert published_html =~ ~s(data-tip="Delete")
+      refute published_html =~ ~s(data-tip="Reject")
     end
 
     test "a second delete of the same message does not decrement the count twice", %{
