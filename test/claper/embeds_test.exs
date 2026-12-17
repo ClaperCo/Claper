@@ -119,6 +119,20 @@ defmodule Claper.EmbedsTest do
       assert embed == Embeds.get_embed!(embed.id, presentation_file: [:event])
     end
 
+    test "update_embed/3 ignores presentation_file_id" do
+      # A save must not be able to move an embed onto another event's presentation file.
+      presentation_file = presentation_file_fixture()
+      other_presentation_file = presentation_file_fixture()
+      embed = embed_fixture(%{presentation_file_id: presentation_file.id})
+
+      assert {:ok, _embed} =
+               Embeds.update_embed(presentation_file.event_id, embed, %{
+                 presentation_file_id: other_presentation_file.id
+               })
+
+      assert Embeds.get_embed!(embed.id).presentation_file_id == presentation_file.id
+    end
+
     test "custom embeds reject unsafe and ambiguous sources on create and update" do
       presentation_file = presentation_file_fixture()
       embed = embed_fixture(%{presentation_file_id: presentation_file.id})

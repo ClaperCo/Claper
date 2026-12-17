@@ -108,7 +108,7 @@ defmodule Claper.Embeds do
   """
   def create_embed(attrs \\ %{}) do
     %Embed{}
-    |> Embed.changeset(attrs)
+    |> Embed.create_changeset(attrs)
     |> Repo.insert()
     |> case do
       {:ok, embed} ->
