@@ -72,6 +72,57 @@ defmodule Claper.QuizzesTest do
       assert length(List.first(quiz.quiz_questions).quiz_question_opts) == 2
     end
 
+    test "create_quiz/1 defaults allow_anonymous to true" do
+      assert %Quiz{}.allow_anonymous == true
+
+      presentation_file = presentation_file_fixture()
+
+      valid_attrs = %{
+        title: "Anonymous Quiz",
+        position: 1,
+        presentation_file_id: presentation_file.id,
+        quiz_questions: [
+          %{
+            content: "Test Question",
+            type: "qcm",
+            quiz_question_opts: [
+              %{content: "Option 1", is_correct: true},
+              %{content: "Option 2", is_correct: false}
+            ]
+          }
+        ]
+      }
+
+      assert {:ok, %Quiz{} = quiz} = Quizzes.create_quiz(valid_attrs)
+      assert quiz.allow_anonymous == true
+      assert Quizzes.get_quiz!(quiz.id).allow_anonymous == true
+    end
+
+    test "create_quiz/1 persists explicit allow_anonymous false" do
+      presentation_file = presentation_file_fixture()
+
+      attrs = %{
+        title: "Sign-in Quiz",
+        position: 1,
+        allow_anonymous: false,
+        presentation_file_id: presentation_file.id,
+        quiz_questions: [
+          %{
+            content: "Test Question",
+            type: "qcm",
+            quiz_question_opts: [
+              %{content: "Option 1", is_correct: true},
+              %{content: "Option 2", is_correct: false}
+            ]
+          }
+        ]
+      }
+
+      assert {:ok, %Quiz{} = quiz} = Quizzes.create_quiz(attrs)
+      assert quiz.allow_anonymous == false
+      assert Quizzes.get_quiz!(quiz.id).allow_anonymous == false
+    end
+
     test "create_quiz/1 with invalid data returns error changeset" do
       assert {:error, %Ecto.Changeset{}} = Quizzes.create_quiz(%{})
     end

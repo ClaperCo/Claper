@@ -23,7 +23,7 @@ defmodule Claper.Quizzes.Quiz do
     field :position, :integer, default: 0
     field :enabled, :boolean, default: false
     field :show_results, :boolean, default: true
-    field :allow_anonymous, :boolean, default: false
+    field :allow_anonymous, :boolean, default: true
     field :lti_line_item_url, :string
 
     belongs_to :presentation_file, Claper.Presentations.PresentationFile
