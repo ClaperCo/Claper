@@ -26,6 +26,17 @@
       >
         {gettext("Continue registration in Claper")}
       </a>
+      <p class="max-w-xl">
+        {gettext("When Claper shows that registration is complete, return here and finish.")}
+      </p>
+      <button id="lti-registration-done" type="button" class="btn btn-primary">
+        {gettext("Finish")}
+      </button>
     </main>
+    <script nonce={@csp_nonce}>
+      document.getElementById("lti-registration-done").addEventListener("click", function () {
+        window.parent.postMessage({subject: "org.imsglobal.lti.close"}, "*");
+      });
+    </script>
   </body>
 </html>

@@ -27,14 +27,14 @@ defmodule Lti13.Tool.LaunchValidationTest do
       })
 
     {:ok, _} =
-      Lti13.Deployments.create_deployment(%{registration_id: registration.id, deployment_id: 1})
+      Lti13.Deployments.create_deployment(%{registration_id: registration.id, deployment_id: "1"})
 
     event = event_fixture()
 
     {:ok, _} =
       Lti13.Resources.create_resource(%{
         title: "Existing resource",
-        resource_id: 1,
+        resource_id: "1",
         registration_id: registration.id,
         event_id: event.id
       })
@@ -127,6 +127,34 @@ defmodule Lti13.Tool.LaunchValidationTest do
     assert Claper.Accounts.get_user_by_email(claims["email"]) == nil
   end
 
+  test "a Canvas launch: string ids and an unsubstituted title variable", context do
+    deployment_id = "1234:9f3c2b7e5d1a8c4f"
+    resource_id = Ecto.UUID.generate()
+
+    {:ok, _} =
+      Lti13.Deployments.create_deployment(%{
+        registration_id: context.registration.id,
+        deployment_id: deployment_id
+      })
+
+    {state, nonce} = initiate(context.registration)
+
+    claims =
+      claims(context.registration, nonce, %{
+        (@lti <> "deployment_id") => deployment_id,
+        (@lti <> "roles") => ["http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor"],
+        (@lti <> "resource_link") => %{"id" => resource_id, "title" => "Week 3 poll"},
+        (@lti <> "custom") => %{
+          "resource_id" => resource_id,
+          "resource_title" => "$ResourceLink.title"
+        }
+      })
+
+    assert {:ok, %{resource: resource}} = launch(context.key, state, claims)
+    assert resource.resource_id == resource_id
+    assert resource.title == "Week 3 poll"
+  end
+
   test "an initiated state and nonce cannot be replayed", context do
     {state, nonce} = initiate(context.registration)
     claims = claims(context.registration, nonce)
@@ -207,7 +235,10 @@ defmodule Lti13.Tool.LaunchValidationTest do
 
   test "initiation is bound to its registered platform", context do
     other = registration_fixture(%{key_set_url: "https://93.184.216.34/jwks"})
-    {:ok, _} = Lti13.Deployments.create_deployment(%{registration_id: other.id, deployment_id: 1})
+
+    {:ok, _} =
+      Lti13.Deployments.create_deployment(%{registration_id: other.id, deployment_id: "1"})
+
     {state, nonce} = initiate(context.registration)
     claims = claims(other, nonce)
     assert {:error, %{reason: :invalid_nonce}} = launch(context.key, state, claims)

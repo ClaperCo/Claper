@@ -70,7 +70,7 @@ defmodule Claper.Workers.TerminateInactiveEventsTest do
     {:ok, _} =
       Lti13.Resources.create_resource(%{
         title: "Course",
-        resource_id: 1,
+        resource_id: "1",
         registration_id: registration_fixture().id,
         event_id: linked.id
       })
