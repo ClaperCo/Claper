@@ -1431,6 +1431,7 @@ msgstr "Jelentkezzen be a válaszok beküldéséhez"
 msgid "Sign in"
 msgstr "Bejelentkezés"
 
+#: lib/claper_web/live/event_live/manageable_quiz_component.ex
 #: lib/claper_web/live/stat_live/index.html.heex
 #, elixir-autogen, elixir-format
 msgid "Total submissions"
@@ -4213,3 +4214,8 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "Only enable this for a provider that verifies every address it asserts (for example Google). A self-hosted provider can mark an address it does not control as verified; since a trusted claim skips the emailed confirmation, that is an account-takeover path."
 msgstr ""
+
+#: lib/claper_web/live/event_live/manage_interaction_options_component.ex
+#, elixir-autogen, elixir-format
+msgid "Reveal correct answers"
+msgstr "Helyes válaszok felfedése"
