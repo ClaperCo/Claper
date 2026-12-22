@@ -351,5 +351,17 @@ defmodule Claper.QuizzesTest do
 
       assert Quizzes.get_quiz_responses("a", quiz.id) == []
     end
+
+    test "a quiz that asks for an account takes answers only from signed-in users" do
+      quiz = quiz_fixture(%{enabled: true, allow_anonymous: false})
+      [question] = quiz.quiz_questions
+      [option | _] = question.quiz_question_opts
+      uuid = Ecto.UUID.generate()
+
+      assert {:error, :sign_in_required} = Quizzes.submit_quiz("guest", uuid, [option], quiz.id)
+      assert Quizzes.get_quiz_responses("guest", quiz.id) == []
+
+      assert {:ok, _} = Quizzes.submit_quiz(user_fixture(), uuid, [option], quiz.id)
+    end
   end
 end

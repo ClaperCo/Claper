@@ -1426,6 +1426,7 @@ msgid "Allow anonymous submissions"
 msgstr "Autoriser les soumissions anonymes"
 
 #: lib/claper_web/live/event_live/quiz_component.ex
+#: lib/claper_web/live/event_live/show.ex
 #, elixir-autogen, elixir-format
 msgid "Please sign in to submit your answers"
 msgstr "Veuillez vous connecter pour soumettre vos réponses"
@@ -4223,3 +4224,13 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "Only enable this for a provider that verifies every address it asserts (for example Google). A self-hosted provider can mark an address it does not control as verified; since a trusted claim skips the emailed confirmation, that is an account-takeover path."
 msgstr ""
+
+#: lib/claper_web/live/event_live/show.ex
+#, elixir-autogen, elixir-format
+msgid "Please answer every question first."
+msgstr "Veuillez d'abord répondre à toutes les questions."
+
+#: lib/claper_web/live/event_live/show.ex
+#, elixir-autogen, elixir-format
+msgid "The quiz changed while you were answering. Please pick your answers again."
+msgstr "Le quiz a changé pendant que vous répondiez. Veuillez choisir à nouveau vos réponses."

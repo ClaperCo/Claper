@@ -818,6 +818,32 @@ defmodule ClaperWeb.EventLive.Show do
         _params,
         %{assigns: %{current_interaction: %Quizzes.Quiz{} = quiz}} = socket
       ) do
+    case Enum.find_index(quiz.quiz_questions, &unanswered?(&1, socket)) do
+      nil ->
+        submit_quiz(socket, quiz)
+
+      index ->
+        {:noreply,
+         socket
+         |> assign(:current_quiz_question_idx, index)
+         |> put_flash(:error, gettext("Please answer every question first."))}
+    end
+  end
+
+  @impl true
+  def handle_event(event, _params, socket)
+      when event in ["select-quiz-question-opt", "submit-quiz"] do
+    {:noreply, socket}
+  end
+
+  defp unanswered?(question, socket) do
+    not Enum.any?(
+      socket.assigns.selected_quiz_question_opts,
+      &(&1.quiz_question_id == question.id)
+    )
+  end
+
+  defp submit_quiz(socket, quiz) do
     participant = socket.assigns.current_user || socket.assigns.attendee_identifier
 
     case Quizzes.submit_quiz(
@@ -845,17 +871,26 @@ defmodule ClaperWeb.EventLive.Show do
 
       {:error, :invalid_options} ->
         SecurityAudit.observe(socket, "quiz", quiz.id, "invalid_options")
-        {:noreply, refresh_current_interaction(socket, true)}
+
+        {:noreply,
+         socket
+         |> refresh_current_interaction(true)
+         |> assign(:selected_quiz_question_opts, [])
+         |> assign(:current_quiz_question_idx, 0)
+         |> put_flash(
+           :error,
+           gettext("The quiz changed while you were answering. Please pick your answers again.")
+         )}
+
+      {:error, :sign_in_required} ->
+        {:noreply,
+         socket
+         |> refresh_current_interaction(true)
+         |> put_flash(:error, gettext("Please sign in to submit your answers"))}
 
       {:error, _reason} ->
         {:noreply, refresh_current_interaction(socket, true)}
     end
-  end
-
-  @impl true
-  def handle_event(event, _params, socket)
-      when event in ["select-quiz-question-opt", "submit-quiz"] do
-    {:noreply, socket}
   end
 
   def toggle_side_menu(js \\ %JS{}) do
