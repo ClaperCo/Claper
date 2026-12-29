@@ -9,6 +9,7 @@ defmodule ClaperWeb.EventLive.ShowTest do
     PollsFixtures,
     PostsFixtures,
     PresentationsFixtures,
+    QuizzesFixtures,
     WordCloudsFixtures
   }
 
@@ -687,6 +688,79 @@ defmodule ClaperWeb.EventLive.ShowTest do
     end
   end
 
+  describe "quiz" do
+    setup %{user: user} do
+      presentation_file = presentation_file_fixture(%{user: user}, [:event])
+      presentation_state_fixture(%{presentation_file: presentation_file})
+
+      quiz =
+        quiz_fixture(%{
+          presentation_file: presentation_file,
+          position: 0,
+          enabled: true,
+          allow_anonymous: true,
+          quiz_questions: [quiz_question("First?"), quiz_question("Second?")]
+        })
+
+      %{quiz: quiz, event: presentation_file.event}
+    end
+
+    test "an attendee who reconnects mid quiz finds the question and answers picked so far", %{
+      conn: conn,
+      quiz: quiz,
+      event: event
+    } do
+      [first, second] = quiz.quiz_questions
+      {:ok, view, _html} = live(conn, ~p"/e/#{event.code}")
+
+      pick_quiz_answer(view, first)
+      view |> element(~s(button[phx-click="next-question"])) |> render_click()
+      pick_quiz_answer(view, second)
+
+      {:ok, view, _html} = live(conn, ~p"/e/#{event.code}")
+
+      assert has_element?(view, ~s|button[phx-click="submit-quiz"]:not([disabled])|)
+      view |> element(~s(button[phx-click="submit-quiz"])) |> render_click()
+      assert length(Claper.Repo.all(Claper.Quizzes.QuizResponse)) == 2
+    end
+
+    test "an anonymous attendee who reconnects keeps the answers picked so far", %{
+      quiz: quiz,
+      event: event
+    } do
+      [first, _second] = quiz.quiz_questions
+      conn = get(build_conn(), ~p"/e/#{event.code}")
+      {:ok, view, _html} = live(conn)
+
+      pick_quiz_answer(view, first)
+
+      {:ok, view, _html} = live(recycle(conn), ~p"/e/#{event.code}")
+
+      assert has_element?(
+               view,
+               ~s(button[phx-click="select-quiz-question-opt"][aria-pressed="true"])
+             )
+    end
+
+    test "a sent quiz starts from its results after a reconnect", %{
+      conn: conn,
+      quiz: quiz,
+      event: event
+    } do
+      [first, second] = quiz.quiz_questions
+      {:ok, view, _html} = live(conn, ~p"/e/#{event.code}")
+
+      pick_quiz_answer(view, first)
+      view |> element(~s(button[phx-click="next-question"])) |> render_click()
+      pick_quiz_answer(view, second)
+      view |> element(~s(button[phx-click="submit-quiz"])) |> render_click()
+
+      {:ok, view, _html} = live(conn, ~p"/e/#{event.code}")
+
+      refute has_element?(view, ~s(button[phx-click="select-quiz-question-opt"]))
+    end
+  end
+
   defp count_reactions(count) do
     receive do
       {:react, :heart} -> count_reactions(count + 1)
@@ -715,6 +789,25 @@ defmodule ClaperWeb.EventLive.ShowTest do
     |> element("##{word_cloud.id}-word-cloud-cloud")
     |> render()
     |> word_cloud_names()
+  end
+
+  defp quiz_question(content) do
+    %{
+      content: content,
+      type: "qcm",
+      quiz_question_opts: [
+        %{content: "Right", is_correct: true},
+        %{content: "Wrong", is_correct: false}
+      ]
+    }
+  end
+
+  defp pick_quiz_answer(view, question) do
+    [opt | _] = question.quiz_question_opts
+
+    view
+    |> element(~s(button[phx-click="select-quiz-question-opt"][phx-value-opt="#{opt.id}"]))
+    |> render_click()
   end
 
   defp classes(document, selector) do
