@@ -242,6 +242,12 @@ defmodule ClaperWeb.EventLive.FormComponent do
     end
   end
 
+  # A form without fields sends no form_submit params at all.
+  @impl true
+  def handle_event("submit", params, socket) when not is_map_key(params, "form_submit") do
+    handle_event("submit", Map.put(params, "form_submit", %{}), socket)
+  end
+
   defp field_key(name) when is_binary(name) do
     try do
       String.to_existing_atom(name)

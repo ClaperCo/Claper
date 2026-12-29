@@ -687,6 +687,27 @@ defmodule ClaperWeb.EventLive.ShowTest do
     end
   end
 
+  describe "form" do
+    setup %{user: user} do
+      presentation_file = presentation_file_fixture(%{user: user}, [:event])
+      presentation_state_fixture(%{presentation_file: presentation_file})
+
+      %{presentation_file: presentation_file, event: presentation_file.event}
+    end
+
+    test "a form without fields can be sent", %{
+      presentation_file: presentation_file,
+      event: event
+    } do
+      form = form_fixture(%{presentation_file_id: presentation_file.id, fields: []})
+      {:ok, view, _html} = live(build_conn(), ~p"/e/#{event.code}")
+
+      view |> element("##{form.id}-form") |> render_submit()
+
+      assert has_element?(view, "[data-submitted]")
+    end
+  end
+
   defp count_reactions(count) do
     receive do
       {:react, :heart} -> count_reactions(count + 1)
