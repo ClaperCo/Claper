@@ -97,6 +97,10 @@ FROM ${RUNTIME_BASE_IMAGE}
 # Only copy the final release from the build stage
 COPY --from=builder --chmod=a+rX /app/_build/prod/rel/claper /app
 COPY --from=builder /app/priv/repo/seeds.exs /app/priv/repo/
+# The release cookie from the build would be the same in every container of this
+# image and readable by anyone who pulls it. rel/env.sh.eex creates one per
+# container when RELEASE_COOKIE is not set.
+RUN rm -f /app/releases/COOKIE
 RUN mkdir /app/uploads && chmod -R 777 /app/uploads
 
 EXPOSE 4000
