@@ -43,11 +43,7 @@ defmodule ClaperWeb.EventLive.ManageInteractionOptionsComponent do
           <% %Claper.Quizzes.Quiz{} -> %>
             <div class="space-y-2">
               <.toggle_row
-                label={
-                  if @current_interaction.show_results,
-                    do: gettext("Hide results on presentation"),
-                    else: gettext("Show results on presentation")
-                }
+                label={gettext("Show results on presentation")}
                 checked={@current_interaction.show_results}
                 key={:quiz_show_results}
                 shortcut={if @create == nil, do: "Z", else: nil}
@@ -154,11 +150,7 @@ defmodule ClaperWeb.EventLive.ManageInteractionOptionsComponent do
           <% %Claper.WordClouds.WordCloud{} -> %>
             <div class="space-y-2">
               <.toggle_row
-                label={
-                  if @current_interaction.show_results,
-                    do: gettext("Hide the word cloud from attendees"),
-                    else: gettext("Show the word cloud to attendees")
-                }
+                label={gettext("Show the word cloud to attendees")}
                 checked={@current_interaction.show_results}
                 key={:word_cloud_show_results}
               >
@@ -205,11 +197,7 @@ defmodule ClaperWeb.EventLive.ManageInteractionOptionsComponent do
   defp presentation_visibility(assigns) do
     ~H"""
     <.toggle_row
-      label={
-        if @state.poll_visible,
-          do: gettext("Hide results on presentation"),
-          else: gettext("Show results on presentation")
-      }
+      label={gettext("Show results on presentation")}
       checked={@state.poll_visible}
       key={:poll_visible}
       shortcut={if @create == nil, do: "Z", else: nil}
