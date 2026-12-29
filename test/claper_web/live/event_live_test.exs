@@ -417,6 +417,41 @@ defmodule ClaperWeb.EventLiveTest do
     end
   end
 
+  describe "Show with messages turned off" do
+    setup [:register_and_log_in_user, :create_event]
+
+    setup %{presentation_file: presentation_file} do
+      poll_fixture(%{presentation_file_id: presentation_file.id, position: 0, enabled: true})
+
+      state =
+        Claper.Repo.get_by!(Claper.Presentations.PresentationState,
+          presentation_file_id: presentation_file.id
+        )
+
+      {:ok, _state} =
+        Claper.Presentations.update_presentation_state(state, %{chat_enabled: false})
+
+      :ok
+    end
+
+    test "gives the current poll the room instead of an empty message feed", %{
+      conn: conn,
+      presentation_file: presentation_file
+    } do
+      {:ok, show_live, _html} = live(conn, ~p"/e/#{presentation_file.event.code}")
+
+      assert has_element?(show_live, "#focus-slot.h-full")
+      refute has_element?(show_live, ~S(#focus-slot.max-h-\[40dvh\]))
+      assert has_element?(show_live, "#chat-feed.hidden")
+    end
+
+    test "shows no message bar", %{conn: conn, presentation_file: presentation_file} do
+      {:ok, show_live, _html} = live(conn, ~p"/e/#{presentation_file.event.code}")
+
+      refute has_element?(show_live, "#room-composer .attendee-composer")
+    end
+  end
+
   describe "Manage" do
     setup [:register_and_log_in_user, :create_event]
 
